@@ -28,6 +28,7 @@
 #include "vtheme.h"   // VestaCore: VestaHome's colours
 #include "vfont.h"    // VestaCore: the unsmoothed font
 #include "vtouch.h"   // VestaCore: the finger on the resistive panel
+#include "vhap.h"     // VestaCore: VestaHome's commands (a file opened there)
 
 static const wchar_t* kVer = L"0.1";
 #define APP_CLASS L"VestaFiles_Wnd"
@@ -240,7 +241,7 @@ static wchar_t* Ticked(const Panel* p, bool full)
     wchar_t* all = (wchar_t*)malloc((p->l.used + p->pick.n * dir + 1) * sizeof(wchar_t));
     int k = 0;
     for (int i = 0; all && i < p->l.n; i++)
-        if (p->l.e[i].sel && (full ? FsJoin(p->dir, FsName(&p->l, i), all + k) : wcscpy(all + k, FsName(&p->l, i))))
+        if (p->l.e[i].sel && (full ? FsJoin(p->dir, FsName(&p->l, i), all + k) : wcscpy(all + k, FsName(&p->l, i)) != NULL))
             k += (int)wcslen(all + k) + 1;
     if (all)
         all[k] = 0;
@@ -319,11 +320,13 @@ static void Note(const wchar_t* s)
     SetTimer(s_wnd, TIMER_NOTE, kNoteMs, NULL);
 }
 
-static void Open(Panel* p, int i)   // a tap, not choosing: into a folder; a file - stage 3
+static void OpenFile(const Panel* p, int i);   // (vf_open.inc)
+
+static void Open(Panel* p, int i)   // a tap, not choosing: into a folder, a file opened
 {
     wchar_t path[kFsPath];
     if (!FsIsDir(&p->l, i)) {
-        Note(L"Открыть файл — будет на этапе 3");
+        OpenFile(p, i);
         return;
     }
     if (FsJoin(p->dir, FsName(&p->l, i), path))
@@ -757,6 +760,7 @@ static int MenuRowAt(int mx, int my)   // the menu's row under the finger; -1 ou
 
 #include "vf_ops.inc"
 #include "vf_keys.inc"
+#include "vf_open.inc"
 
 static void DrawDialog(HDC dc)
 {
