@@ -7,7 +7,7 @@ if "%VS8%"=="" set VS8=C:\Program Files (x86)\Microsoft Visual Studio 8
 set VC=%VS8%\VC
 set SDK=%VS8%\SmartDevices\SDK\PocketPC2003
 set PATH=%VS8%\Common7\IDE;%VC%\bin;%PATH%
-set SRC=files.cpp fsmodel.cpp fsread.cpp fslayout.cpp
+set SRC=files.cpp fsmodel.cpp fsread.cpp fslayout.cpp fsops.cpp
 set OUT=..\VestaFiles
 
 cd /d "%~dp0"
@@ -18,7 +18,7 @@ set CORE=%~dp0..\..\VestaCore
 if not exist "%CORE%\vtheme.cpp" set CORE=%~dp0..\core
 if not exist "%CORE%\vtheme.cpp" goto nocore
 echo === VestaCore: %CORE%
-set SRC=%SRC% "%CORE%\vtheme.cpp" "%CORE%\vfont.cpp" "%CORE%\vtouch.cpp"
+set SRC=%SRC% "%CORE%\vtheme.cpp" "%CORE%\vfont.cpp" "%CORE%\vtouch.cpp" "%CORE%\vkeys.cpp"
 
 if not exist obj\arm mkdir obj\arm
 if not exist obj\pc  mkdir obj\pc

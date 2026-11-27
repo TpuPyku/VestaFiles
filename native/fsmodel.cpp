@@ -104,14 +104,22 @@ int FsGuard(const wchar_t* path)
 {
     const wchar_t* rest;
     int n = FsTop(path, &rest);
-    if (!n || FsTopIs(path, n, L"Windows", false))
-        return FSG_RO;
+    if (!n)
+        return FSG_FIXED;
+    if (FsTopIs(path, n, L"Windows", false))
+        return FSG_SYS;
     if (path[1] == L':')
         return FSG_FREE;
     bool card = FsTopIs(path, n, L"SDMemory", true) || FsTopIs(path, n, L"USBDevice", true);
     if (!*rest && (card || FsBuiltIn(path, n)))   // a volume's own folder: its mount point
-        return FSG_RO;
+        return FSG_FIXED;
     return card ? FSG_FREE : FSG_WARN;
+}
+
+int FsMay(const wchar_t* path, bool locked)
+{
+    int g = FsGuard(path);
+    return g == FSG_FREE ? FSA_YES : g == FSG_FIXED ? FSA_NO : locked ? FSA_NO : FSA_ASK;
 }
 
 // ---------------------------------------------------------------- entries

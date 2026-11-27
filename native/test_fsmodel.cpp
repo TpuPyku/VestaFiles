@@ -65,15 +65,23 @@ static void TestGuard()
     Check(FsGuard(L"\\StorageFlash\\a") == FSG_WARN, "guard: the built-in memory");
     Check(FsGuard(L"\\SDMemoryX\\a") == FSG_WARN, "guard: only a card's own name");
     Check(FsGuard(L"\\a.txt") == FSG_WARN, "guard: a file at the root");
-    Check(FsGuard(L"\\Windows") == FSG_RO, "guard: \\Windows");
-    Check(FsGuard(L"\\WINDOWS\\x.dll") == FSG_RO, "guard: in \\Windows");
+    Check(FsGuard(L"\\Windows") == FSG_SYS, "guard: \\Windows");
+    Check(FsGuard(L"\\WINDOWS\\x.dll") == FSG_SYS, "guard: in \\Windows");
     Check(FsGuard(L"\\Windowsy\\x") == FSG_WARN, "guard: \\Windows' name only");
-    Check(FsGuard(L"\\") == FSG_RO, "guard: the root itself");
-    Check(FsGuard(L"\\SDMemory") == FSG_RO, "guard: a card's own folder");
-    Check(FsGuard(L"\\ResidentFlash") == FSG_RO, "guard: a volume's own folder");
+    Check(FsGuard(L"\\") == FSG_FIXED, "guard: the root itself");
+    Check(FsGuard(L"\\SDMemory") == FSG_FIXED, "guard: a card's own folder");
+    Check(FsGuard(L"\\ResidentFlash") == FSG_FIXED, "guard: a volume's own folder");
     Check(FsGuard(L"C:\\a") == FSG_FREE, "guard: a PC folder");
-    Check(FsGuard(L"C:\\") == FSG_RO, "guard: a PC drive's root");
-    Check(FsGuard(L"C:\\Windows\\a") == FSG_RO, "guard: the PC's Windows");
+    Check(FsGuard(L"C:\\") == FSG_FIXED, "guard: a PC drive's root");
+    Check(FsGuard(L"C:\\Windows\\a") == FSG_SYS, "guard: the PC's Windows");
+
+    // what may be done there: the protection on (the default) - the unit's memory and \Windows read only
+    Check(FsMay(L"\\SDMemory\\a", true) == FSA_YES && FsMay(L"\\SDMemory\\a", false) == FSA_YES, "may: the card");
+    Check(FsMay(L"\\ResidentFlash\\a", true) == FSA_NO, "may: protected - read only");
+    Check(FsMay(L"\\ResidentFlash\\a", false) == FSA_ASK, "may: unprotected - asked first");
+    Check(FsMay(L"\\Windows\\a", true) == FSA_NO && FsMay(L"\\Windows\\a", false) == FSA_ASK, "may: \\Windows");
+    Check(FsMay(L"\\a.txt", true) == FSA_NO && FsMay(L"\\a.txt", false) == FSA_ASK, "may: the root's files");
+    Check(FsMay(L"\\SDMemory", false) == FSA_NO && FsMay(L"\\", false) == FSA_NO, "may: never a volume or the root");
 }
 
 static void Fill(FsList* l)
@@ -254,8 +262,8 @@ static void TestEdges()   // (the mutator's survivors 27.11)
 
     Check(FsGuard(L"\\SDMemory9\\a") == FSG_FREE && FsGuard(L"\\SDMemory0\\a") == FSG_FREE, "guard: card digits");
     Check(FsGuard(L"\\SDMemory:\\a") == FSG_WARN && FsGuard(L"\\SDMemory/\\a") == FSG_WARN, "guard: not digits");
-    Check(FsGuard(L"\\USBDevice2\\a") == FSG_FREE && FsGuard(L"\\USBDevice2") == FSG_RO, "guard: a second USB");
-    Check(FsGuard(L"\\SDMMC") == FSG_RO && FsGuard(L"\\StorageFlash") == FSG_RO && FsGuard(L"\\Other") == FSG_WARN,
+    Check(FsGuard(L"\\USBDevice2\\a") == FSG_FREE && FsGuard(L"\\USBDevice2") == FSG_FIXED, "guard: a second USB");
+    Check(FsGuard(L"\\SDMMC") == FSG_FIXED && FsGuard(L"\\StorageFlash") == FSG_FIXED && FsGuard(L"\\Other") == FSG_WARN,
           "guard: the volumes' own folders only");
     Check(FsGuard(L"\\Windows2\\x") == FSG_WARN, "guard: \\Windows takes no digits");
     Check(FsGuard(L"\\SDMMC2") == FSG_WARN && FsGuard(L"\\ResidentFlash1") == FSG_WARN &&

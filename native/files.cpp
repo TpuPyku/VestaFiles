@@ -1,13 +1,15 @@
 ﻿// files.cpp - VestaFiles: the file manager of the Lada Vesta head unit (PROJECT.md "VestaFiles и VestaNote", the
 // user 2026-11-27): two panels as Total Commander's, big buttons for a finger, VestaHome's look (VestaCore vtheme).
 // The bar on top: copy, move (into the other panel), delete, rename, a new folder, properties, all, the view. A long
-// press ticks a file and starts choosing, then taps tick more (fsmodel.h FsPick). Stage 1: the panels, the volumes,
-// the view (hidden files, extensions, the order); the operations - stage 2 (PLAN.md).
+// press ticks a file and starts choosing, then taps tick more (fsmodel.h FsPick). The panels, the volumes, the view
+// (stage 1); the operations in a thread of their own with their dialogs and the keyboard (stage 2: vf_ops.inc,
+// vf_keys.inc). "Защита системы" (on at every start): the unit's memory read only (fsmodel.h FsMay).
 #include <windows.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stdarg.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
@@ -21,6 +23,8 @@
 #include "fsmodel.h"
 #include "fsread.h"
 #include "fslayout.h"
+#include "fsops.h"
+#include "vkeys.h"    // VestaCore: the keyboard's text and cursor
 #include "vtheme.h"   // VestaCore: VestaHome's colours
 #include "vfont.h"    // VestaCore: the unsmoothed font
 #include "vtouch.h"   // VestaCore: the finger on the resistive panel
@@ -37,10 +41,10 @@ enum { TIMER_LONG = 1, TIMER_FLING = 2, TIMER_NOTE = 3, kLongMs = 600, kFlingMs 
 
 enum Icon { IC_COPY, IC_MOVE, IC_DELETE, IC_RENAME, IC_NEWDIR, IC_PROPS, IC_ALL, IC_VIEW, IC_CLOSE, IC_FOLDER,
             IC_FILE, IC_MUSIC, IC_IMAGE, IC_VIDEO, IC_TEXT, IC_ARCHIVE, IC_EXE, IC_UP, IC_SD, IC_USB, IC_FLASH,
-            IC_TICK, IC_WARN, IC_COUNT };
+            IC_TICK, IC_WARN, IC_BACKSPACE, IC_COUNT };
 static const wchar_t* kIconKey[IC_COUNT] = { L"copy", L"move", L"delete", L"rename", L"newdir", L"props", L"all",
     L"view", L"close", L"folder", L"file", L"music", L"image", L"video", L"text", L"archive", L"exe", L"up", L"sd",
-    L"usb", L"flash", L"tick", L"warn" };
+    L"usb", L"flash", L"tick", L"warn", L"backspace" };
 static const Icon kTypeIcon[] = { IC_FILE, IC_MUSIC, IC_IMAGE, IC_VIDEO, IC_TEXT, IC_ARCHIVE, IC_EXE };   // FST_*
 static const Icon kVolIcon[] = { IC_SD, IC_USB, IC_FLASH };                                              // FSV_*
 
@@ -68,6 +72,7 @@ static FsVol s_vols[12];
 static int   s_nvols;
 
 static bool  s_hidden, s_ext = true;   // the view: hidden files shown, extensions shown
+static bool  s_locked = true;          // "Защита системы": the unit's memory, \Windows read only (fsmodel.h FsMay)
 static int   s_sort = FSS_NAME;
 static bool  s_desc;
 static int   s_mode = FSM_LIST;           // the view: FSM_* (fslayout.h)
@@ -89,7 +94,7 @@ static bool   s_longDone;     // the long press acted: the lift does nothing
 static double s_flingV;       // px/ms, the list under the lifted finger
 static int    s_flingPanel;
 static DWORD  s_flingT;
-enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_MENU };
+enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_MENU, Z_DLG };
 
 // ---------------------------------------------------------------- drawing
 
@@ -225,20 +230,21 @@ static void Clamp(Panel* p)
 }
 
 // The ticked names (a pool of them, zero-separated) before the folder is read again: ticked again after it.
-static wchar_t* TickedNames(const Panel* p)
+// The ticked ones (malloc, zero-separated, an empty one ends them): their names, or their full paths (an operation's
+// sources); NULL - none ticked, no memory. Sized by the names themselves (8000 ticked must not take MBs).
+static wchar_t* Ticked(const Panel* p, bool full)
 {
     if (!p->pick.n)
         return NULL;
-    wchar_t* names = (wchar_t*)malloc(p->l.used * sizeof(wchar_t) + sizeof(wchar_t));
+    int dir = full ? (int)wcslen(p->dir) + 1 : 0;
+    wchar_t* all = (wchar_t*)malloc((p->l.used + p->pick.n * dir + 1) * sizeof(wchar_t));
     int k = 0;
-    for (int i = 0; names && i < p->l.n; i++)
-        if (p->l.e[i].sel) {
-            wcscpy(names + k, FsName(&p->l, i));
-            k += (int)wcslen(names + k) + 1;
-        }
-    if (names)
-        names[k] = 0;
-    return names;
+    for (int i = 0; all && i < p->l.n; i++)
+        if (p->l.e[i].sel && (full ? FsJoin(p->dir, FsName(&p->l, i), all + k) : wcscpy(all + k, FsName(&p->l, i))))
+            k += (int)wcslen(all + k) + 1;
+    if (all)
+        all[k] = 0;
+    return all;
 }
 
 static void TickAgain(Panel* p, const wchar_t* names)
@@ -251,7 +257,7 @@ static void TickAgain(Panel* p, const wchar_t* names)
 
 static void Load(Panel* p, bool keepTicks = false)   // the folder read again, sorted
 {
-    wchar_t* ticked = keepTicks ? TickedNames(p) : NULL;
+    wchar_t* ticked = keepTicks ? Ticked(p, false) : NULL;
     p->bad = FsRead(&p->l, p->dir, s_hidden, &p->cut) < 0;
     FsListSort(&p->l, s_sort, s_desc);
     p->pick.on = false;
@@ -396,22 +402,41 @@ static int BarX(int a)   // the buttons' left edges: 9 over 800 px
     return a * kW / A_COUNT;
 }
 
+static int DirMay(const wchar_t* dir)   // what may be put into a folder (FSA_*)
+{
+    wchar_t in[kFsPath];
+    return FsJoin(dir, L"x", in) ? FsMay(in, s_locked) : FSA_NO;
+}
+
+static int PickedMay(const Panel* p)   // the strictest of the ticked entries'
+{
+    int worst = FSA_YES;
+    wchar_t path[kFsPath];
+    for (int i = 0; i < p->l.n; i++)
+        if (p->l.e[i].sel) {
+            int m = FsJoin(p->dir, FsName(&p->l, i), path) ? FsMay(path, s_locked) : FSA_NO;
+            worst = m > worst ? m : worst;
+        }
+    return worst;
+}
+
 static bool ActOn(int a)   // the button can act now
 {
     const Panel* p = &s_p[s_act];
+    bool picked = p->pick.n > 0;
     switch (a) {
     case A_COPY:
+        return picked && DirMay(s_p[!s_act].dir) != FSA_NO;
     case A_MOVE:
+        return picked && PickedMay(p) != FSA_NO && DirMay(s_p[!s_act].dir) != FSA_NO;
     case A_DELETE:
-        return p->pick.n > 0;
+        return picked && PickedMay(p) != FSA_NO;
     case A_RENAME:
-        return p->pick.n == 1;
+        return p->pick.n == 1 && PickedMay(p) != FSA_NO;
     case A_PROPS:
-        return p->pick.n > 0;
-    case A_NEWDIR: {   // (not in \Windows)
-        wchar_t in[kFsPath];
-        return FsJoin(p->dir, L"x", in) && FsGuard(in) != FSG_RO;
-    }
+        return picked;
+    case A_NEWDIR:
+        return DirMay(p->dir) != FSA_NO;
     case A_ALL:
         return p->l.n > 0;
     }
@@ -622,8 +647,8 @@ static void DrawList(HDC dc, int k)
 
 // ---------------------------------------------------------------- the menus (over a panel)
 
-enum { kMenuRowH = 60, kMenuW = 380 };
-enum { MV_SORT, MV_MODE, MV_HIDDEN, MV_EXT, MV_SAME, MV_SWAP, MV_COUNT };
+enum { kMenuRowH = 56, kMenuW = 380 };
+enum { MV_SORT, MV_MODE, MV_HIDDEN, MV_EXT, MV_GUARD, MV_SAME, MV_SWAP, MV_COUNT };
 static const wchar_t* kSortName[FSS_COUNT] = { L"Имя", L"Тип", L"Размер", L"Дата" };
 static const wchar_t* kModeName[FSM_COUNT] = { L"Список", L"Таблица", L"Превью" };
 
@@ -686,18 +711,24 @@ static int SegmentAt(int mx, int n)   // -1: none
     return s >= 0 && s < n ? s : -1;
 }
 
+static bool* ViewToggle(int r)   // the setting a row of "Вид" switches; NULL - a row that acts
+{
+    return r == MV_HIDDEN ? &s_hidden : r == MV_EXT ? &s_ext : r == MV_GUARD ? &s_locked : NULL;
+}
+
 static void DrawView(HDC dc, int x, int y)
 {
     Segments(dc, x, y, kSortName, FSS_COUNT, s_sort, s_desc ? L"↓" : L"↑");
     Segments(dc, x, y + kMenuRowH, kModeName, FSM_COUNT, s_mode, NULL);
-    static const wchar_t* lines[MV_COUNT] = { NULL, NULL, L"Скрытые файлы", L"Расширения", L"Та же папка напротив",
-                                             L"Поменять панели" };
+    static const wchar_t* lines[MV_COUNT] = { NULL, NULL, L"Скрытые файлы", L"Расширения", L"Защита системы",
+                                             L"Та же папка напротив", L"Поменять панели" };
     for (int r = MV_HIDDEN; r < MV_COUNT; r++) {
         int ry = y + r * kMenuRowH;
+        bool* on = ViewToggle(r);
         Fill(dc, x + 12, ry, x + kMenuW - 12, ry + 1, s_t.line);
-        Text(dc, x + 20, ry + 18, kMenuW - 100, lines[r], s_fName, s_t.text);
-        if (r == MV_HIDDEN || r == MV_EXT)
-            Toggle(dc, x + kMenuW - 16, ry, r == MV_HIDDEN ? s_hidden : s_ext);
+        Text(dc, x + 20, ry + 16, kMenuW - 100, lines[r], s_fName, r == MV_GUARD && !s_locked ? s_t.stop : s_t.text);
+        if (on)
+            Toggle(dc, x + kMenuW - 16, ry - 2, *on);
     }
 }
 
@@ -724,6 +755,30 @@ static int MenuRowAt(int mx, int my)   // the menu's row under the finger; -1 ou
     return (my - y) / kMenuRowH;
 }
 
+#include "vf_ops.inc"
+#include "vf_keys.inc"
+
+static void DrawDialog(HDC dc)
+{
+    switch (s_dlg) {
+    case DLG_QUESTION:
+        DrawQuestion(dc);
+        break;
+    case DLG_CONFLICT:
+        DrawConflict(dc);
+        break;
+    case DLG_PROGRESS:
+        DrawProgress(dc);
+        break;
+    case DLG_PROPS:
+        DrawProps(dc);
+        break;
+    case DLG_KEYS:
+        DrawKeys(dc);
+        break;
+    }
+}
+
 // ---------------------------------------------------------------- the frame
 
 static void Paint(HDC wdc)
@@ -738,6 +793,7 @@ static void Paint(HDC wdc)
     Fill(dc, kPanelW - 1, kBarH, kPanelW + 1, kH, s_t.line);
     if (s_menu)
         DrawMenu(dc);
+    DrawDialog(dc);
     if (s_note[0]) {
         Round(dc, 120, kH - 64, kW - 120, kH - 16, 20, s_t.panel2);
         TextMid(dc, 130, kH - 52, kW - 260, s_note, s_fName, s_t.text);
@@ -756,6 +812,8 @@ static void Redraw()
 
 static int ZoneAt(int x, int y)
 {
+    if (s_dlg)
+        return Z_DLG;
     if (s_menu)
         return Z_MENU;
     return y < kBarH ? Z_BAR : y < kListTop ? Z_HEAD : Z_LIST;
@@ -773,31 +831,70 @@ static void OpenVols(int k)
     s_menuPanel = k;
 }
 
-static void ActStage2(int a)
+static void PickAllOrNone()
 {
-    wchar_t t[96];
-    _snwprintf(t, 96, L"«%s» — будет на этапе 2", kActName[a]);
-    t[95] = 0;
-    Note(t);
+    Panel* p = &s_p[s_act];
+    if (p->pick.n == p->l.n)
+        FsPickNone(&p->l, &p->pick);
+    else
+        FsPickAll(&p->l, &p->pick);
 }
 
 static void DoAct(int a)
 {
     if (!ActOn(a))
         return;
-    Panel* p = &s_p[s_act];
-    if (a == A_CLOSE)
-        DestroyWindow(s_wnd);
-    else if (a == A_VIEW) {
+    switch (a) {
+    case A_COPY:
+        AskOp(FSO_COPY);
+        break;
+    case A_MOVE:
+        AskOp(FSO_MOVE);
+        break;
+    case A_DELETE:
+        AskOp(FSO_DELETE);
+        break;
+    case A_RENAME:
+        OpenKeys(KEYS_RENAME);
+        break;
+    case A_NEWDIR:
+        OpenKeys(KEYS_NEWDIR);
+        break;
+    case A_PROPS:
+        OpenProps();
+        break;
+    case A_ALL:
+        PickAllOrNone();
+        break;
+    case A_VIEW:
         s_menu = MENU_VIEW;
         s_menuPanel = s_act;
-    } else if (a == A_ALL) {
-        if (p->pick.n == p->l.n)
-            FsPickNone(&p->l, &p->pick);
-        else
-            FsPickAll(&p->l, &p->pick);
-    } else
-        ActStage2(a);
+        break;
+    case A_CLOSE:
+        DestroyWindow(s_wnd);
+        break;
+    }
+}
+
+static void DlgTap(int x, int y)
+{
+    switch (s_dlg) {
+    case DLG_QUESTION:
+        QuestionTap(x, y);
+        break;
+    case DLG_CONFLICT:
+        ConflictTap(x, y);
+        break;
+    case DLG_PROGRESS:
+        ProgressTap(x, y);
+        break;
+    case DLG_PROPS:
+        PropsTap(x, y);
+        break;
+    case DLG_KEYS:
+        KeysTap(x, y);
+        break;
+    }
 }
 
 static void ViewTap(int r, int mx)
@@ -819,12 +916,13 @@ static void ViewTap(int r, int mx)
             Clamp(&s_p[k]);
         return;
     }
-    if (r == MV_HIDDEN || r == MV_EXT) {
-        if (r == MV_HIDDEN)
-            s_hidden = !s_hidden;
+    if (bool* on = ViewToggle(r)) {
+        *on = !*on;
+        if (r == MV_GUARD)
+            Note(s_locked ? L"Защита включена: память ГУ и \\Windows — только чтение"
+                          : L"Защита выключена: изменения в памяти ГУ — после подтверждения");
         else
-            s_ext = !s_ext;
-        ResortAll();
+            ResortAll();
         return;
     }
     Panel* a = &s_p[s_act];
@@ -883,6 +981,9 @@ static void Tap(int x, int y)
 {
     int k = x < kPanelW ? 0 : 1;
     switch (s_downZone) {
+    case Z_DLG:
+        DlgTap(x, y);
+        break;
     case Z_MENU:
         MenuTap(x, y);
         break;
@@ -1072,6 +1173,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             LongPress();
         } else if (wp == TIMER_FLING)
             Fling();
+        else if (wp == TIMER_OP)
+            Redraw();   // (the progress)
         else if (wp == TIMER_NOTE) {
             KillTimer(h, TIMER_NOTE);
             s_note[0] = 0;
@@ -1089,7 +1192,21 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 #endif
     case WM_ERASEBKGND:
         return 1;
+    case WM_OP_ASK:
+        OpAsked();
+        Redraw();
+        return 0;
+    case WM_OP_DONE:
+        OpEnded();
+        Redraw();
+        return 0;
     case WM_DESTROY:
+        if (OpBusy()) {   // (closed while working: stopped at its next piece, a half file removed)
+            s_op.cancel = true;
+            s_askAnswer = FSC_CANCEL;
+            SetEvent(s_askEvent);
+            WaitForSingleObject(s_opThread, 10000);
+        }
         IniSave();
         PostQuitMessage(0);
         return 0;

@@ -26,7 +26,7 @@ ICONS = {   # key -> Lucide's name ("!name": filled)
     'folder': 'folder', 'file': 'file', 'music': 'file-music', 'image': 'file-image', 'video': 'file-video',
     'text': 'file-text', 'archive': 'file-archive', 'exe': 'app-window', 'up': 'corner-left-up',
     'sd': 'save', 'usb': 'usb', 'flash': 'hard-drive', 'tick': 'check', 'warn': 'triangle-alert',
-    'search': 'search', 'star': 'star',
+    'search': 'search', 'star': 'star', 'backspace': 'delete',
 }
 
 
