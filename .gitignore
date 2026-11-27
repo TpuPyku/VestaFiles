@@ -1,0 +1,9 @@
+# VS2005 build output, the PC test build, PC runs' settings and logs; the exe for the unit is kept (Tests take it)
+obj/
+*.obj
+*.exe
+!VestaFiles/VestaFiles.exe
+*.ini
+*.log
+*.mutator-orig
+__pycache__/

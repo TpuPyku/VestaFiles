@@ -1,0 +1,19 @@
+VestaFiles
+Copyright (c) 2026 TpuPyku. All rights reserved.
+
+The source code of VestaFiles (and of VestaNote, in this repository) is not licensed for use, copying,
+modification or distribution.
+
+The compiled programs (VestaFiles.exe, VestaNote.exe) may be downloaded, used and passed on free of charge,
+unchanged and with no charge for them.
+
+VestaFiles includes VestaCore, by the same author: its use inside VestaFiles is permitted by the author and is
+not covered by VestaCore's own GPL-3.0 licence.
+
+Third-party parts keep their own licences:
+- stb_image 2.30 (native/stb_image.h), Sean Barrett - public domain (the Unlicense) or MIT.
+- Lucide icons (VestaFiles/Skin/*.png, made by tools/make_icons.py from tools/lucide) - ISC licence,
+  tools/lucide/LICENSE.
+
+THE PROGRAM IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. Deleting or changing files in the unit's own
+memory can stop the head unit from starting; the program asks before it does so.
