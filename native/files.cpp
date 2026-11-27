@@ -14,6 +14,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG   // (VestaCore vpic: the previews' progressive JPEGs, BMP)
+#define STBI_ONLY_BMP
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
 #define STBI_NO_SIMD
@@ -29,6 +31,7 @@
 #include "vfont.h"    // VestaCore: the unsmoothed font
 #include "vtouch.h"   // VestaCore: the finger on the resistive panel
 #include "vhap.h"     // VestaCore: VestaHome's commands (a file opened there)
+#include "fsthumb.h"  // the previews (VestaCore vpic)
 
 static const wchar_t* kVer = L"0.1";
 #define APP_CLASS L"VestaFiles_Wnd"
@@ -588,10 +591,13 @@ static void ItemTable(HDC dc, const Item* it, int x, int y, int w, int h)   // o
     TickBox(dc, it, x + w - 32, y + (h - 24) / 2, 24);
 }
 
-// A tile: the big icon (a picture's own preview - stage 3), the name in two lines under it.
+static bool ThumbDraw(const Item* it, int x, int y, int w);   // (vf_thumb.inc)
+
+// A tile: a picture's own preview, else the big icon; the name in two lines under it.
 static void ItemTile(HDC dc, const Item* it, int x, int y, int w, int h)
 {
-    Icon_(it->icon, x + (w - 52) / 2, y + 12, 52, it->ic);
+    if (!ThumbDraw(it, x, y, w))
+        Icon_(it->icon, x + (w - 52) / 2, y + 12, 52, it->ic);
     int n = (int)wcslen(it->name), cut = n;
     while (cut > 1 && TextW(dc, s_fSmall, it->name, cut) > w - 12)
         cut--;
@@ -761,6 +767,7 @@ static int MenuRowAt(int mx, int my)   // the menu's row under the finger; -1 ou
 #include "vf_ops.inc"
 #include "vf_keys.inc"
 #include "vf_open.inc"
+#include "vf_thumb.inc"
 
 static void DrawDialog(HDC dc)
 {
@@ -1204,6 +1211,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         OpEnded();
         Redraw();
         return 0;
+    case WM_THUMB:
+        if (s_mode == FSM_TILES && !s_dlg)
+            Redraw();
+        return 0;
     case WM_DESTROY:
         if (OpBusy()) {   // (closed while working: stopped at its next piece, a half file removed)
             s_op.cancel = true;
@@ -1211,6 +1222,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             SetEvent(s_askEvent);
             WaitForSingleObject(s_opThread, 10000);
         }
+        ThumbStop();
         IniSave();
         PostQuitMessage(0);
         return 0;
@@ -1270,6 +1282,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
     if (!s_wnd)
         return 1;
     s_back = MakeDib(kW, kH, &s_bits);
+    ThumbStart();   // (after the window: the worker posts to it)
     StartDirs();
     ShowWindow(s_wnd, SW_SHOW);
     UpdateWindow(s_wnd);
