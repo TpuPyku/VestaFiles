@@ -35,12 +35,12 @@ static void OpenFile(const Panel* p, int i)
         wcscpy(s_run, path);
         Ask(L"Запустить программу?", name, false, RunAsked);
     } else if (t == FST_FILE || t == FST_ARCHIVE) {
-        Note(L"Такие файлы не открываются");
+        Note(L"Такой файл не поддерживается");
     } else {
         HWND vh = FindWindow(L"VestaHome_Wnd", NULL);
         if (!vh)
-            Note(L"Открывает VestaHome, а он не запущен");
+            Note(L"Отсутствует программа для запуска");
         else if (!VhapSend(vh, s_wnd, L"open\tpath=%s", path))
-            Note(L"VestaHome такой файл не открывает");
+            Note(L"Такой файл не поддерживается");
     }
 }
