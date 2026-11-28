@@ -946,7 +946,7 @@ static void ViewTap(int r, int mx)
     if (bool* on = ViewToggle(r)) {
         *on = !*on;
         if (r == MV_GUARD)
-            Note(s_locked ? L"Защита включена: память ГУ и \\Windows — только чтение"
+            Note(s_locked ? L"Защита включена: \\ResidentFlash и \\Windows — только чтение"
                           : L"Защита выключена: изменения в памяти ГУ — после подтверждения");
         else
             ResortAll();

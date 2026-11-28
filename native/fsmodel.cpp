@@ -94,10 +94,14 @@ static bool FsTopIs(const wchar_t* path, int n, const wchar_t* name, bool digits
     return true;
 }
 
-static bool FsBuiltIn(const wchar_t* path, int n)   // the unit's own memory's top folder
+// The user's disks (the user 2026-11-28: "\SDMMC \StorageFlash это пользовательские диски, зачем их блокировать"; the
+// emulator's \StaticStore too): the cards, the built-in card and memory. \ResidentFlash is the system's (VestaHome, the
+// navigation, the firmware's DLLs)
+static bool FsUserDisk(const wchar_t* path, int n)
 {
-    return FsTopIs(path, n, L"ResidentFlash", false) || FsTopIs(path, n, L"SDMMC", false) ||
-           FsTopIs(path, n, L"StorageFlash", false);
+    return FsTopIs(path, n, L"SDMemory", true) || FsTopIs(path, n, L"USBDevice", true) ||
+           FsTopIs(path, n, L"SDMMC", false) || FsTopIs(path, n, L"StorageFlash", false) ||
+           FsTopIs(path, n, L"StaticStore", false);
 }
 
 int FsGuard(const wchar_t* path)
@@ -110,10 +114,10 @@ int FsGuard(const wchar_t* path)
         return FSG_SYS;
     if (path[1] == L':')
         return FSG_FREE;
-    bool card = FsTopIs(path, n, L"SDMemory", true) || FsTopIs(path, n, L"USBDevice", true);
-    if (!*rest && (card || FsBuiltIn(path, n)))   // a volume's own folder: its mount point
+    bool user = FsUserDisk(path, n);
+    if (!*rest && (user || FsTopIs(path, n, L"ResidentFlash", false)))   // a volume's own folder: its mount point
         return FSG_FIXED;
-    return card ? FSG_FREE : FSG_WARN;
+    return user ? FSG_FREE : FSG_WARN;
 }
 
 int FsMay(const wchar_t* path, bool locked)

@@ -61,8 +61,15 @@ static void TestGuard()
     Check(FsGuard(L"\\SDMemory2\\a") == FSG_FREE, "guard: a second card");
     Check(FsGuard(L"\\USBDevice\\a") == FSG_FREE, "guard: the USB disk");
     Check(FsGuard(L"\\ResidentFlash\\VestaHome") == FSG_WARN, "guard: the partition");
-    Check(FsGuard(L"\\SDMMC\\VestaLaunch\\a") == FSG_WARN, "guard: the built-in card");
-    Check(FsGuard(L"\\StorageFlash\\a") == FSG_WARN, "guard: the built-in memory");
+    // the user's disks (the user 2026-11-28: "это пользовательские диски, зачем их блокировать"), the emulator's too
+    Check(FsGuard(L"\\SDMMC\\VestaLaunch\\a") == FSG_FREE, "guard: the built-in card - the user's");
+    Check(FsGuard(L"\\StorageFlash\\a") == FSG_FREE, "guard: the built-in memory - the user's");
+    Check(FsGuard(L"\\StaticStore\\a") == FSG_FREE && FsGuard(L"\\staticstore\\a") == FSG_FREE,
+          "guard: the emulator's store - the user's");
+    Check(FsGuard(L"\\StaticStore") == FSG_FIXED, "guard: the emulator's store's own folder");
+    Check(FsGuard(L"\\StaticStore2\\a") == FSG_WARN, "guard: the emulator's store takes no digits");
+    Check(FsMay(L"\\SDMMC\\a", true) == FSA_YES && FsMay(L"\\StorageFlash\\a", true) == FSA_YES,
+          "may: the user's disks while protected");
     Check(FsGuard(L"\\SDMemoryX\\a") == FSG_WARN, "guard: only a card's own name");
     Check(FsGuard(L"\\a.txt") == FSG_WARN, "guard: a file at the root");
     Check(FsGuard(L"\\Windows") == FSG_SYS, "guard: \\Windows");

@@ -283,11 +283,11 @@ static void AskOp(int kind)   // copy / move / delete: the protected places' red
     wchar_t t[kFsPath + 96];
     s_opKind = kind;
     if (kind == FSO_DELETE)
-        _snwprintf(t, kFsPath + 96, L"Удалить безвозвратно: %d шт.\n%s", p->pick.n, red ? L"Это память ГУ: без "
+        _snwprintf(t, kFsPath + 96, L"Удалить безвозвратно: %d шт.\n%s", p->pick.n, red ? L"Это системная память ГУ: без "
                    L"нужных файлов он может не запуститься." : L"Корзины нет.");
     else
         _snwprintf(t, kFsPath + 96, L"%s: %d шт. в\n%s%s", kind == FSO_COPY ? L"Копировать" : L"Перенести",
-                   p->pick.n, s_p[!s_act].dir, red ? L"\nЭто память ГУ." : L"");
+                   p->pick.n, s_p[!s_act].dir, red ? L"\nЭто системная память ГУ." : L"");
     t[kFsPath + 95] = 0;
     if (kind == FSO_DELETE || red)
         Ask(red ? L"Изменение памяти ГУ" : L"Удаление", t, red, kind == FSO_DELETE ? StartDelete : StartCopy);

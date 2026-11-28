@@ -21,13 +21,14 @@ int  FsExt(const wchar_t* name);   // the extension's dot (its index); -1 none (
 enum { FST_FILE, FST_MUSIC, FST_IMAGE, FST_VIDEO, FST_TEXT, FST_ARCHIVE, FST_EXE };
 int  FsTypeOf(const wchar_t* name);
 
-// The kind of place a path is (PROJECT.md "VestaFiles"): FREE - the removable cards (\SDMemory..., \USBDevice...);
-// WARN - the unit's own memory and the root's files; SYS - \Windows; FIXED - the root itself and a volume's own folder
-// (\SDMMC: its mount point).
+// The kind of place a path is (PROJECT.md "VestaFiles"): FREE - the user's disks (the cards \SDMemory..., \USBDevice...;
+// the built-in \SDMMC, \StorageFlash; the emulator's \StaticStore - the user 2026-11-28); WARN - \ResidentFlash (the
+// system's) and the root's files; SYS - \Windows; FIXED - the root itself and a volume's own folder (\SDMMC: its mount
+// point).
 enum { FSG_FREE, FSG_WARN, FSG_SYS, FSG_FIXED };   // SYS: \Windows; FIXED: the root, a volume's own folder
 int FsGuard(const wchar_t* path);
 // What may be done at a path (the user 2026-11-27: the protected places read only, switchable - "Защита системы"):
-// the cards always; the unit's memory, the root's files, \Windows - not while locked, else after a red confirmation;
+// the user's disks always; \ResidentFlash, the root's files, \Windows - not while locked, else after a red confirmation;
 // the root and the volumes' own folders never.
 enum { FSA_YES, FSA_ASK, FSA_NO };
 int FsMay(const wchar_t* path, bool locked);
