@@ -23,6 +23,7 @@
 #define STBI_ASSERT(x) ((void)0)
 #include "stb_image.h"
 #include "fsmodel.h"
+#include "fsact.h"     // the bar's buttons: may they act, and why not
 #include "fsread.h"
 #include "fslayout.h"
 #include "fsops.h"
@@ -141,6 +142,10 @@ static void Round(HDC dc, int l, int t, int r, int b, int rad, COLORREF c)
     DeleteObject(br);
 }
 
+// The icons' top edge: the list's rows draw them under the panel's head no more (the user 2026-11-28: folder icons over
+// the back arrow - GDI's clip region does not hold for pixels written straight into the DIB)
+static int s_iconTop;
+
 // An icon scaled to size at (x, y), painted in c (the picture is its mask: VestaHome's icons are white).
 static void Icon_(Icon ic, int x, int y, int size, COLORREF c)
 {
@@ -152,7 +157,7 @@ static void Icon_(Icon ic, int x, int y, int size, COLORREF c)
 #endif
     for (int dy = 0; dy < size; dy++) {
         int py = y + dy;
-        if (py < 0 || py >= kH)
+        if (py < s_iconTop || py >= kH)
             continue;
         const unsigned char* row = im.px + (dy * im.h / size) * im.w * 4;
         unsigned short* dst = s_bits + (kH - 1 - py) * kW;
@@ -215,9 +220,9 @@ static bool HasUp(const Panel* p)
     return !FsIsRoot(p->dir);
 }
 
-static int Items(const Panel* p)   // ".." and the entries
+static int Items(const Panel* p)   // the entries (no ".." among them: the head's button goes up, the user 2026-11-28)
 {
-    return p->l.n + HasUp(p);
+    return p->l.n;
 }
 
 static int MaxScroll(const Panel* p)
@@ -277,7 +282,7 @@ static void ScrollTo(Panel* p, const wchar_t* name)   // the row of name in view
 {
     for (int i = 0; i < p->l.n; i++)
         if (!_wcsicmp(FsName(&p->l, i), name)) {
-            p->scroll = FsScrollFor(s_mode, i + HasUp(p), kListH);
+            p->scroll = FsScrollFor(s_mode, i, kListH);
             break;
         }
     Clamp(p);
@@ -396,7 +401,8 @@ static void IniSave()
 
 // ---------------------------------------------------------------- the bar
 
-enum Act { A_COPY, A_MOVE, A_DELETE, A_RENAME, A_NEWDIR, A_PROPS, A_ALL, A_VIEW, A_CLOSE, A_COUNT };
+enum Act { A_COPY = FSB_COPY, A_MOVE = FSB_MOVE, A_DELETE = FSB_DELETE, A_RENAME = FSB_RENAME, A_NEWDIR = FSB_NEWDIR,
+           A_PROPS = FSB_PROPS, A_ALL = FSB_ALL, A_VIEW, A_CLOSE, A_COUNT };
 static const wchar_t* kActName[A_COUNT] = { L"Копировать", L"Перенести", L"Удалить", L"Имя", L"Папка",
                                             L"Свойства", L"Все", L"Вид", L"Закрыть" };
 static const Icon kActIcon[A_COUNT] = { IC_COPY, IC_MOVE, IC_DELETE, IC_RENAME, IC_NEWDIR, IC_PROPS, IC_ALL, IC_VIEW,
@@ -408,53 +414,70 @@ static int BarX(int a)   // the buttons' left edges: 9 over 800 px
     return a * kW / A_COUNT;
 }
 
-static int DirMay(const wchar_t* dir)   // what may be put into a folder (FSA_*)
+static int DirMay(const wchar_t* dir, bool locked)   // what may be put into a folder (FSA_*)
 {
     wchar_t in[kFsPath];
-    return FsJoin(dir, L"x", in) ? FsMay(in, s_locked) : FSA_NO;
+    return FsJoin(dir, L"x", in) ? FsMay(in, locked) : FSA_NO;
 }
 
-static int PickedMay(const Panel* p)   // the strictest of the ticked entries'
+static int PickedMay(const Panel* p, bool locked)   // the strictest of the ticked entries'
 {
     int worst = FSA_YES;
     wchar_t path[kFsPath];
     for (int i = 0; i < p->l.n; i++)
         if (p->l.e[i].sel) {
-            int m = FsJoin(p->dir, FsName(&p->l, i), path) ? FsMay(path, s_locked) : FSA_NO;
+            int m = FsJoin(p->dir, FsName(&p->l, i), path) ? FsMay(path, locked) : FSA_NO;
             worst = m > worst ? m : worst;
         }
     return worst;
 }
 
-static bool ActOn(int a)   // the button can act now
+static void ActState(FsActState* st)   // the active panel's, for fsact.h (once a frame: the ticks walked twice)
 {
     const Panel* p = &s_p[s_act];
-    bool picked = p->pick.n > 0;
-    switch (a) {
-    case A_COPY:
-        return picked && DirMay(s_p[!s_act].dir) != FSA_NO;
-    case A_MOVE:
-        return picked && PickedMay(p) != FSA_NO && DirMay(s_p[!s_act].dir) != FSA_NO;
-    case A_DELETE:
-        return picked && PickedMay(p) != FSA_NO;
-    case A_RENAME:
-        return p->pick.n == 1 && PickedMay(p) != FSA_NO;
-    case A_PROPS:
-        return picked;
-    case A_NEWDIR:
-        return DirMay(p->dir) != FSA_NO;
-    case A_ALL:
-        return p->l.n > 0;
-    }
-    return true;
+    const wchar_t* there = s_p[!s_act].dir;
+    st->picked = p->pick.n;
+    st->pickedMay = st->picked ? PickedMay(p, s_locked) : FSA_YES;
+    st->pickedOpen = st->picked ? PickedMay(p, false) : FSA_YES;
+    st->here = DirMay(p->dir, s_locked);
+    st->hereOpen = DirMay(p->dir, false);
+    st->there = DirMay(there, s_locked);
+    st->thereOpen = DirMay(there, false);
+    st->entries = p->l.n;
 }
+
+static int ActWhyIn(int a, const FsActState* st)
+{
+    return FsActWhy(a < A_VIEW ? a : FSB_OTHER, st);
+}
+
+static int ActWhy(int a)   // FSW_OK - the button can act now, else why not
+{
+    FsActState st;
+    ActState(&st);
+    return ActWhyIn(a, &st);
+}
+
+static bool ActOn(int a)
+{
+    return ActWhy(a) == FSW_OK;
+}
+
+// What a grey button says when pressed (the user 2026-11-28: nothing could be done and nothing said why)
+static const wchar_t* const kWhyText[] = {
+    L"", L"Сначала выберите: долгое нажатие на файл", L"Новое имя — только одному", L"Папка пуста",
+    L"Выбранное — только чтение: «Вид» → «Защита системы»", L"Выбранное менять нельзя (корень, папка тома)",
+    L"Эта папка — только чтение: «Вид» → «Защита системы»", L"В эту папку ничего не положить (корень)",
+    L"Вторая панель — только чтение: «Вид» → «Защита системы»", L"Во вторую панель не положить: откройте в ней папку" };
 
 static void DrawBar(HDC dc)
 {
     Fill(dc, 0, 0, kW, kBarH, s_t.panel);
+    FsActState st;
+    ActState(&st);
     for (int a = 0; a < A_COUNT; a++) {
         int x = BarX(a), w = BarX(a + 1) - x;
-        bool on = ActOn(a), down = a == s_pressAct;
+        bool on = ActWhyIn(a, &st) == FSW_OK, down = a == s_pressAct;
         if (down)
             Round(dc, x + 3, 4, x + w - 3, kBarH - 4, 14, s_t.accent);
         COLORREF c = down ? s_t.ink : on ? s_t.text : s_t.off;
@@ -482,8 +505,9 @@ static void DrawHead(HDC dc, int k)
     const Panel* p = &s_p[k];
     int x0 = k * kPanelW, y = kBarH;
     Fill(dc, x0, y, x0 + kPanelW, y + kHeadH, s_t.ink);
-    Round(dc, x0 + 6, y + 6, x0 + 52, y + kHeadH - 6, 12, p->nback ? s_t.panel2 : s_t.panel);   // back
-    Icon_(IC_UP, x0 + 15, y + 12, 28, p->nback ? s_t.text : s_t.off);
+    bool up = HasUp(p) || p->nback;   // up the path, at the top back (HeadTap)
+    Round(dc, x0 + 6, y + 6, x0 + 52, y + kHeadH - 6, 12, up ? s_t.panel2 : s_t.panel);
+    Icon_(IC_UP, x0 + 15, y + 12, 28, up ? s_t.text : s_t.off);
     Round(dc, x0 + 58, y + 6, x0 + kPanelW - 6, y + kHeadH - 6, 12, s_t.panel2);                // the path
     wchar_t top[32], free_[32], line[48];
     const wchar_t* rest;
@@ -507,7 +531,7 @@ static void DrawHead(HDC dc, int k)
         Fill(dc, x0 + 58, y + kHeadH - 3, x0 + kPanelW - 6, y + kHeadH, s_t.accent);
 }
 
-struct Item {   // an item as drawn: ".." (i < 0) or an entry
+struct Item {   // an entry as drawn
     const Panel* p;
     int          i;
     bool         dir;
@@ -519,14 +543,7 @@ struct Item {   // an item as drawn: ".." (i < 0) or an entry
 static void ItemOf(const Panel* p, int item, Item* it)
 {
     it->p = p;
-    it->i = item - HasUp(p);
-    if (it->i < 0) {
-        it->dir = true;
-        it->icon = IC_UP;
-        it->ic = s_t.muted;
-        wcscpy(it->name, L"..");
-        return;
-    }
+    it->i = item;
     it->dir = FsIsDir(&p->l, it->i);
     it->icon = it->dir ? IC_FOLDER : kTypeIcon[FsTypeOf(FsName(&p->l, it->i))];
     it->ic = it->dir ? s_t.accent : s_t.muted;
@@ -535,17 +552,17 @@ static void ItemOf(const Panel* p, int item, Item* it)
 
 static bool Ticked(const Item* it)
 {
-    return it->i >= 0 && it->p->l.e[it->i].sel;
+    return it->p->l.e[it->i].sel;
 }
 
 static COLORREF NameColor(const Item* it)   // (the hidden ones dimmed)
 {
-    return it->i >= 0 && (it->p->l.e[it->i].attr & FILE_ATTRIBUTE_HIDDEN) ? s_t.dim : it->i < 0 ? s_t.muted : s_t.text;
+    return it->p->l.e[it->i].attr & FILE_ATTRIBUTE_HIDDEN ? s_t.dim : s_t.text;
 }
 
 static void TickBox(HDC dc, const Item* it, int bx, int by, int s)   // while choosing
 {
-    if (!it->p->pick.on || it->i < 0)
+    if (!it->p->pick.on)
         return;
     Round(dc, bx, by, bx + s, by + s, 8, Ticked(it) ? s_t.accent : s_t.line);
     if (Ticked(it))
@@ -556,10 +573,6 @@ static void ItemList(HDC dc, const Item* it, int x, int y, int w, int h)   // ic
 {
     Icon_(it->icon, x + 16, y + (h - 32) / 2, 32, it->ic);
     int right = it->p->pick.on ? 52 : 12;
-    if (it->i < 0) {
-        Text(dc, x + 60, y + 16, w - 60 - right, it->name, s_fName, NameColor(it));
-        return;
-    }
     const FsEntry* e = &it->p->l.e[it->i];
     Text(dc, x + 60, y + 7, w - 60 - right, it->name, s_fName, NameColor(it));
     wchar_t sub[64], size[32], when[24];
@@ -576,17 +589,15 @@ static void ItemTable(HDC dc, const Item* it, int x, int y, int w, int h)   // o
     Icon_(it->icon, x + 10, y + (h - 24) / 2, 24, it->ic);
     int right = it->p->pick.on ? 40 : 8, dateW = 104, sizeW = 64;
     int nameW = w - 42 - right - dateW - sizeW - 8;
-    Text(dc, x + 42, y + (h - 19) / 2, it->i < 0 ? w - 50 : nameW, it->name, s_fName, NameColor(it));
-    if (it->i >= 0) {
-        const FsEntry* e = &it->p->l.e[it->i];
-        wchar_t size[32], when[24];
-        Ago(e->time, when, 24);
-        FsSizeText(e->size, size, 32);
-        int sw = TextW(dc, s_fSmall, size, (int)wcslen(size));
-        if (!it->dir)
-            Text(dc, x + w - right - dateW - 8 - sw, y + (h - 14) / 2, sizeW, size, s_fSmall, s_t.muted);
-        Text(dc, x + w - right - dateW, y + (h - 14) / 2, dateW, when, s_fSmall, s_t.dim);
-    }
+    Text(dc, x + 42, y + (h - 19) / 2, nameW, it->name, s_fName, NameColor(it));
+    const FsEntry* e = &it->p->l.e[it->i];
+    wchar_t size[32], when[24];
+    Ago(e->time, when, 24);
+    FsSizeText(e->size, size, 32);
+    int sw = TextW(dc, s_fSmall, size, (int)wcslen(size));
+    if (!it->dir)
+        Text(dc, x + w - right - dateW - 8 - sw, y + (h - 14) / 2, sizeW, size, s_fSmall, s_t.muted);
+    Text(dc, x + w - right - dateW, y + (h - 14) / 2, dateW, when, s_fSmall, s_t.dim);
     Fill(dc, x + 8, y + h - 1, x + w - 8, y + h, s_t.panel);
     TickBox(dc, it, x + w - 32, y + (h - 24) / 2, 24);
 }
@@ -634,6 +645,7 @@ static void DrawList(HDC dc, int k)
     int x0 = k * kPanelW;
     HRGN clip = CreateRectRgn(x0, kListTop, x0 + kPanelW, kH);
     SelectClipRgn(dc, clip);
+    s_iconTop = kListTop;
     Fill(dc, x0, kListTop, x0 + kPanelW, kH, s_t.ink);
     if (p->bad)
         Text(dc, x0 + 20, kListTop + 20, kPanelW - 40, L"Папка не читается", s_fName, s_t.stop);
@@ -644,12 +656,13 @@ static void DrawList(HDC dc, int k)
         DrawItem(dc, p, k, item);
     }
     if (!p->bad && !p->l.n)
-        Text(dc, x0 + 60, kListTop + (HasUp(p) ? v.h : 0) + 16, kPanelW - 80, L"Пусто", s_fName, s_t.dim);
+        Text(dc, x0 + 60, kListTop + 16, kPanelW - 80, L"Пусто", s_fName, s_t.dim);
     if (MaxScroll(p)) {   // where we are in the list
         int all = FsLines(Items(p), v.cols) * v.h;
         int h = kListH * kListH / all, t = kListTop + (kListH - h) * p->scroll / MaxScroll(p);
         Fill(dc, x0 + kPanelW - 4, t, x0 + kPanelW - 1, t + h, s_t.line);
     }
+    s_iconTop = 0;
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
 }
@@ -853,8 +866,11 @@ static void PickAllOrNone()
 
 static void DoAct(int a)
 {
-    if (!ActOn(a))
+    int why = ActWhy(a);
+    if (why != FSW_OK) {
+        Note(kWhyText[why]);
         return;
+    }
     switch (a) {
     case A_COPY:
         AskOp(FSO_COPY);
@@ -967,10 +983,12 @@ static void MenuTap(int x, int y)
 
 static void HeadTap(int k, int x)
 {
-    if (x - k * kPanelW < 54)
-        GoBack(&s_p[k]);
-    else
+    if (x - k * kPanelW >= 54)
         OpenVols(k);
+    else if (HasUp(&s_p[k]))   // up the path (the list has no ".." - the user 2026-11-28), at the top: back
+        GoUp(&s_p[k]);
+    else
+        GoBack(&s_p[k]);
 }
 
 static void ListTap(int k, int x, int y)
@@ -979,13 +997,8 @@ static void ListTap(int k, int x, int y)
     int r = RowAt(p, k, x, y);
     if (r < 0)
         return;
-    int i = r - HasUp(p);
-    if (i < 0) {
-        GoUp(p);
-        return;
-    }
-    if (FsPickTap(&p->l, &p->pick, i) == FSP_OPEN)
-        Open(p, i);
+    if (FsPickTap(&p->l, &p->pick, r) == FSP_OPEN)
+        Open(p, r);
 }
 
 static void Tap(int x, int y)
@@ -1017,11 +1030,11 @@ static void LongPress()
     if (s_touch.state != VT_PRESS || s_downZone != Z_LIST)
         return;
     Panel* p = &s_p[s_downPanel];
-    int r = RowAt(p, s_downPanel, s_touch.px, s_touch.py), i = r - HasUp(p);
-    if (r < 0 || i < 0)
+    int r = RowAt(p, s_downPanel, s_touch.px, s_touch.py);
+    if (r < 0)
         return;
     s_act = s_downPanel;
-    FsPickLong(&p->l, &p->pick, i);
+    FsPickLong(&p->l, &p->pick, r);
     s_longDone = true;
     Redraw();
 }
@@ -1047,6 +1060,7 @@ static void Move(int x, int y)
     KillTimer(s_wnd, TIMER_LONG);
     if (s_downZone != Z_LIST || s_longDone)
         return;
+    s_act = s_downPanel;   // the list scrolled is the active one (the user 2026-11-28)
     Panel* p = &s_p[s_downPanel];
     p->scroll = s_downScroll - s_touch.dy;
     Clamp(p);

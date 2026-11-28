@@ -278,7 +278,8 @@ static void StartDelete()
 static void AskOp(int kind)   // copy / move / delete: the protected places' red question, the deletion's own
 {
     const Panel* p = &s_p[s_act];
-    bool red = (kind != FSO_COPY && PickedMay(p) == FSA_ASK) || (kind != FSO_DELETE && DirMay(s_p[!s_act].dir) == FSA_ASK);
+    bool red = (kind != FSO_COPY && PickedMay(p, s_locked) == FSA_ASK) ||
+               (kind != FSO_DELETE && DirMay(s_p[!s_act].dir, s_locked) == FSA_ASK);
     wchar_t t[kFsPath + 96];
     s_opKind = kind;
     if (kind == FSO_DELETE)
