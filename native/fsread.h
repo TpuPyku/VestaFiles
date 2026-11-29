@@ -18,4 +18,8 @@ struct FsVol {
 int FsVolumes(FsVol* v, int cap);
 bool FsFree(const wchar_t* path, u64* freeB, u64* totalB);   // the volume's space at a path
 
+// A file's bytes, max at most (malloc'd, one byte more for a 0; the caller frees): *size read, *cut - the file is
+// longer. NULL: it cannot be read (or no memory).
+char* FsReadFile(const wchar_t* path, unsigned long max, unsigned long* size, bool* cut);
+
 #endif

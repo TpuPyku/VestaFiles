@@ -10,11 +10,15 @@ a finger, VestaHome's look and theme. Closed source; the program itself is free.
 - The unit's own memory (`\ResidentFlash`, `\SDMMC`, `\StorageFlash`) changed only after a red confirmation,
   `\Windows` only read.
 
-Work in progress (stage 1 of 4): browsing and choosing; the operations come next. VestaNote, the text editor, will
-be the second program here.
+**VestaNote**, the text editor, is the second program here (`VestaNote.exe` beside `VestaFiles.exe`; VestaFiles
+opens text files in it): the whole file with the finger scrolling it, long lines wrapped, a tap puts the cursor,
+the shared keyboard (a long press: a key's other characters), search, saved as it was read (UTF-8 with or without
+its BOM, or 1251; CRLF or LF) with the old file kept as `.bak`. A file over a million characters opens read only (its start).
 
-Build: `native\build.bat` (Visual Studio 2005: ARM for the unit, x86 for the PC) -> `VestaFiles\VestaFiles.exe`
-and `VestaFilesPC.exe`; tests: `native\test_*.bat`. Icons: `python tools\make_icons.py`.
+Work in progress: browsing, choosing and the operations work; search and favourite folders come next.
+
+Build: `native\build.bat` (Visual Studio 2005: ARM for the unit, x86 for the PC) -> `VestaFiles\VestaFiles.exe`,
+`VestaNote.exe` and their `*PC.exe`; tests: `native\test_*.bat`. Icons: `python tools\make_icons.py`.
 
 Licence: see `LICENSE` (all rights reserved; the compiled program free to use and pass on). VestaCore (`core/`, by
 the same author) is used here by the author's permission.

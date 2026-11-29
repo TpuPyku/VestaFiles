@@ -3,6 +3,7 @@ obj/
 *.obj
 *.exe
 !VestaFiles/VestaFiles.exe
+!VestaFiles/VestaNote.exe
 *.ini
 *.log
 *.mutator-orig

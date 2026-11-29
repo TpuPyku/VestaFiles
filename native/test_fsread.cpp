@@ -61,6 +61,19 @@ int main()
     Check(n >= 1 && v[0].path[1] == L':' && v[0].totalB > 0, "volumes: the PC's drives");
     Check(FsVolumes(v, 1) == 1, "volumes: cap");
     FsListFree(&l);
+
+    unsigned long size = 99;
+    bool cutf = true;
+    char* b = FsReadFile(L"obj\\fsread\\a.txt", 100, &size, &cutf);
+    Check(b && size == 10 && !cutf, "a file: all its bytes");
+    free(b);
+    b = FsReadFile(L"obj\\fsread\\a.txt", 4, &size, &cutf);
+    Check(b && size == 4 && cutf, "longer than max: its start, cut");
+    free(b);
+    b = FsReadFile(L"obj\\fsread\\a.txt", 10, &size, &cutf);
+    Check(b && size == 10 && !cutf, "exactly max: all of it");
+    free(b);
+    Check(!FsReadFile(L"obj\\nothere.txt", 100, &size, &cutf), "no file: NULL");
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed;
 }

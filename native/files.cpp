@@ -28,11 +28,13 @@
 #include "fslayout.h"
 #include "fsops.h"
 #include "vkeys.h"    // VestaCore: the keyboard's text and cursor
+#include "vkbd.h"     // VestaCore: the keyboard's keys
 #include "vtheme.h"   // VestaCore: VestaHome's colours
 #include "vfont.h"    // VestaCore: the unsmoothed font
 #include "vtouch.h"   // VestaCore: the finger on the resistive panel
 #include "vhap.h"     // VestaCore: VestaHome's commands (a file opened there)
 #include "fsthumb.h"  // the previews (VestaCore vpic)
+#include "vfgdi.h"    // the GDI helpers (VestaNote's too)
 
 static const wchar_t* kVer = L"0.1";
 #define APP_CLASS L"VestaFiles_Wnd"
@@ -103,45 +105,6 @@ enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_MENU, Z_DLG };
 
 // ---------------------------------------------------------------- drawing
 
-#define RGB565(r, g, b) ((unsigned short)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
-
-static HBITMAP MakeDib(int w, int h, unsigned short** bits)   // RGB565 bottom-up, the unit's screen format
-{
-    struct { BITMAPINFOHEADER h; DWORD masks[3]; } bi;
-    memset(&bi, 0, sizeof(bi));
-    bi.h.biSize = sizeof(BITMAPINFOHEADER);
-    bi.h.biWidth = w;
-    bi.h.biHeight = h;
-    bi.h.biPlanes = 1;
-    bi.h.biBitCount = 16;
-    bi.h.biCompression = BI_BITFIELDS;
-    bi.masks[0] = 0xF800;
-    bi.masks[1] = 0x07E0;
-    bi.masks[2] = 0x001F;
-    HDC screen = GetDC(NULL);
-    HBITMAP bmp = CreateDIBSection(screen, (BITMAPINFO*)&bi, DIB_RGB_COLORS, (void**)bits, NULL, 0);
-    ReleaseDC(NULL, screen);
-    return bmp;
-}
-
-static void Fill(HDC dc, int l, int t, int r, int b, COLORREF c)
-{
-    RECT rc = { l, t, r, b };
-    HBRUSH br = CreateSolidBrush(c);
-    FillRect(dc, &rc, br);
-    DeleteObject(br);
-}
-
-static void Round(HDC dc, int l, int t, int r, int b, int rad, COLORREF c)
-{
-    HBRUSH br = CreateSolidBrush(c);
-    HGDIOBJ ob = SelectObject(dc, br), op = SelectObject(dc, GetStockObject(NULL_PEN));
-    RoundRect(dc, l, t, r + 1, b + 1, rad, rad);
-    SelectObject(dc, ob);
-    SelectObject(dc, op);
-    DeleteObject(br);
-}
-
 // The icons' top edge: the list's rows draw them under the panel's head no more (the user 2026-11-28: folder icons over
 // the back arrow - GDI's clip region does not hold for pixels written straight into the DIB)
 static int s_iconTop;
@@ -173,44 +136,6 @@ static void Icon_(Icon ic, int x, int y, int size, COLORREF c)
             dst[px] = RGB565(r, g, b);
         }
     }
-}
-
-static int TextW(HDC dc, HFONT f, const wchar_t* s, int n)
-{
-    SelectObject(dc, f);
-    SIZE sz;
-    GetTextExtentPoint32(dc, s, n, &sz);
-    return sz.cx;
-}
-
-// Text in [x, x + w) at y (its top), cut to fit: its end with "…" (head: its start, for a path's tail).
-static void Text(HDC dc, int x, int y, int w, const wchar_t* s, HFONT f, COLORREF c, bool head = false)
-{
-    int n = (int)wcslen(s);
-    wchar_t buf[kFsPath + 2];
-    const wchar_t* shown = s;
-    if (TextW(dc, f, s, n) > w) {
-        int k = n;
-        while (k > 0 && TextW(dc, f, head ? s + n - k : s, k) + TextW(dc, f, L"…", 1) > w)
-            k--;
-        if (head)
-            _snwprintf(buf, kFsPath + 2, L"…%s", s + n - k);
-        else
-            _snwprintf(buf, kFsPath + 2, L"%.*s…", k, s);
-        buf[kFsPath + 1] = 0;
-        shown = buf;
-        n = (int)wcslen(buf);
-    }
-    SelectObject(dc, f);
-    SetTextColor(dc, c);
-    SetBkMode(dc, TRANSPARENT);
-    ExtTextOut(dc, x, y, 0, NULL, shown, n, NULL);
-}
-
-static void TextMid(HDC dc, int x, int y, int w, const wchar_t* s, HFONT f, COLORREF c)   // centred in w
-{
-    int tw = TextW(dc, f, s, (int)wcslen(s));
-    Text(dc, tw < w ? x + (w - tw) / 2 : x, y, w, s, f, c);
 }
 
 // ---------------------------------------------------------------- panels
@@ -1025,8 +950,15 @@ static void Tap(int x, int y)
     }
 }
 
+static bool s_keysOn;   // the finger down on a key of the keyboard (vf_keys.inc: vkbd has it)
+
 static void LongPress()
 {
+    if (s_keysOn) {   // a letter held: its others in a bubble
+        VKbdHold(&s_kb);
+        Redraw();
+        return;
+    }
     if (s_touch.state != VT_PRESS || s_downZone != Z_LIST)
         return;
     Panel* p = &s_p[s_downPanel];
@@ -1048,6 +980,7 @@ static void Down(int x, int y)
     s_downScroll = s_p[s_downPanel].scroll;
     s_longDone = false;
     s_pressAct = s_downZone == Z_BAR && ActOn(x * A_COUNT / kW) ? x * A_COUNT / kW : -1;
+    s_keysOn = s_downZone == Z_DLG && KeysDown(x, y);
     if (s_downZone == Z_LIST)
         SetTimer(s_wnd, TIMER_LONG, kLongMs, NULL);
     Redraw();
@@ -1055,6 +988,11 @@ static void Down(int x, int y)
 
 static void Move(int x, int y)
 {
+    if (s_keysOn) {   // the bubble's pick follows the finger
+        if (VKbdMove(&s_kb, x, y))
+            Redraw();
+        return;
+    }
     if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG)
         return;
     KillTimer(s_wnd, TIMER_LONG);
@@ -1067,13 +1005,16 @@ static void Move(int x, int y)
     Redraw();
 }
 
-static void Up()
+static void Up(int x, int y)
 {
     KillTimer(s_wnd, TIMER_LONG);
     double vx, vy;
     bool drag = VTouchUp(&s_touch, GetTickCount(), &vx, &vy);
     s_pressAct = -1;
-    if (drag && s_downZone == Z_LIST && !s_longDone && fabs(vy) > 0.1) {   // the list runs on and slows down
+    if (s_keysOn) {
+        s_keysOn = false;
+        KeysUp(x, y);
+    } else if (drag && s_downZone == Z_LIST && !s_longDone && fabs(vy) > 0.1) {   // the list runs on and slows down
         s_flingV = -vy;
         s_flingPanel = s_downPanel;
         s_flingT = GetTickCount();
@@ -1099,19 +1040,14 @@ static void Fling()
 
 // ---------------------------------------------------------------- start
 
-static char* ReadAll(const wchar_t* path, DWORD* size)
+static char* ReadAll(const wchar_t* path, DWORD* size)   // a file under 1 MB whole (an icon), else NULL
 {
-    HANDLE h = CreateFile(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return NULL;
-    *size = GetFileSize(h, NULL);
-    char* buf = *size < 1024 * 1024 ? (char*)malloc(*size + 1) : NULL;
-    DWORD got = 0;
-    if (buf && (!ReadFile(h, buf, *size, &got, NULL) || got != *size)) {
+    bool cut;
+    char* buf = FsReadFile(path, 1024 * 1024 - 1, size, &cut);
+    if (buf && cut) {
         free(buf);
         buf = NULL;
     }
-    CloseHandle(h);
     return buf;
 }
 
@@ -1190,7 +1126,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_LBUTTONUP:
         ReleaseCapture();
-        Up();
+        Up((short)LOWORD(lp), (short)HIWORD(lp));
         return 0;
     case WM_TIMER:
         if (wp == TIMER_LONG) {

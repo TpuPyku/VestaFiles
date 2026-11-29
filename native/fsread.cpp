@@ -1,4 +1,5 @@
 ﻿// fsread.cpp - VestaFiles: a folder's entries and the volumes from the file system (fsread.h).
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include "fsread.h"
@@ -57,6 +58,23 @@ static void AddVol(FsVol* v, int* n, const wchar_t* path, const wchar_t* name)
     o->kind = FsVolKind(name);
     if (!FsFree(path, &o->freeB, &o->totalB))
         o->freeB = o->totalB = 0;
+}
+
+char* FsReadFile(const wchar_t* path, unsigned long max, unsigned long* size, bool* cut)
+{
+    HANDLE h = CreateFile(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+    DWORD all = GetFileSize(h, NULL), n = all < max ? all : max, got = 0;
+    char* b = (char*)malloc(n + 1);
+    if (b && (!ReadFile(h, b, n, &got, NULL) || got != n)) {
+        free(b);
+        b = NULL;
+    }
+    CloseHandle(h);
+    *size = n;
+    *cut = all > max;
+    return b;
 }
 
 #ifdef UNDER_CE
