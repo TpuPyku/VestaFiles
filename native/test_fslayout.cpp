@@ -55,6 +55,38 @@ int main()
 
     Check(FsScrollFor(FSM_LIST, 10, 368) == 560 - 184 + 28, "scroll for: the middle");
     Check(FsScrollFor(FSM_TILES, 7, 368) == 240 - 184 + 60, "scroll for: a tile's line");
+
+    // the scroll bar (the list 364 px high: 13 rows of 56 - twice the view, 20 rows - 1120 px, 756 to scroll)
+    Check(FsListW(FSM_LIST, 6, 364, 400) == 400, "list width: no bar when it fits");
+    Check(FsListW(FSM_LIST, 20, 364, 400) == 400 - kFsBarW, "list width: the bar's room");
+    Check(kFsBarW >= 40 && kFsBarW <= 48, "bar: a finger's width");
+    Check(FsThumbOf(FSM_LIST, 6, 364, 0).h == 0 && FsThumbOf(FSM_LIST, 6, 364, 0).y == 0, "thumb: none when it fits");
+    Check(FsThumbOf(FSM_LIST, 13, 364, 0).h == 182 && FsThumbOf(FSM_LIST, 13, 364, 0).y == 0, "thumb: half the bar");
+    Check(FsThumbOf(FSM_LIST, 13, 364, 182).y == 91, "thumb: the middle");
+    Check(FsThumbOf(FSM_LIST, 13, 364, 364).y == 182, "thumb: the end");
+    Check(FsThumbOf(FSM_LIST, 13, 364, 999).y == 182 && FsThumbOf(FSM_LIST, 13, 364, -5).y == 0,
+          "thumb: a scroll out of range kept in the bar");
+    Check(FsThumbOf(FSM_LIST, 36, 364, 0).h == 65 && FsThumbOf(FSM_LIST, 37, 364, 0).h == kFsThumbMin,
+          "thumb: by the share down to its least");
+    Check(FsThumbOf(FSM_LIST, 100, 364, 0).h == kFsThumbMin && FsThumbOf(FSM_LIST, 100, 364, 5600 - 364).y ==
+          364 - kFsThumbMin, "thumb: a long list's at its least");
+    Check(FsThumbOf(FSM_TILES, 12, 364, 0).h == 364 * 364 / 480, "thumb: tiles by lines");
+
+    Check(FsThumbOf(FSM_LIST, 20, 364, 364).y == 118 && FsThumbOf(FSM_LIST, 20, 364, 364).h == 118, "thumb: 20 rows");
+    Check(FsBarTap(FSM_LIST, 20, 364, 0, 200) == 364, "tap: below the thumb - a page down");
+    Check(FsBarTap(FSM_LIST, 20, 364, 364, 236) == 728, "tap: just below the thumb");
+    Check(FsBarTap(FSM_LIST, 20, 364, 364, 117) == 0, "tap: just above the thumb - a page up");
+    Check(FsBarTap(FSM_LIST, 20, 364, 364, 118) == 364 && FsBarTap(FSM_LIST, 20, 364, 364, 235) == 364,
+          "tap: on the thumb - stays");
+    Check(FsBarTap(FSM_LIST, 20, 364, 700, 363) == 756, "tap: a page down stops at the end");
+    Check(FsBarTap(FSM_LIST, 20, 364, 100, 0) == 0, "tap: a page up stops at the top");
+    Check(FsBarTap(FSM_LIST, 6, 364, 0, 300) == 0, "tap: no bar - no scroll");
+
+    Check(FsBarDrag(FSM_LIST, 20, 364, 0, 123) == 378, "drag: half the track - half the list");
+    Check(FsBarDrag(FSM_LIST, 20, 364, 378, -123) == 0, "drag: back up");
+    Check(FsBarDrag(FSM_LIST, 20, 364, 0, -10) == 0, "drag: not above the top");
+    Check(FsBarDrag(FSM_LIST, 20, 364, 0, 1000) == 756, "drag: not past the end");
+    Check(FsBarDrag(FSM_LIST, 6, 364, 0, 50) == 0, "drag: no bar - no scroll");
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed;
 }

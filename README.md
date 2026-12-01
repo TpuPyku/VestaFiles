@@ -7,6 +7,8 @@ a finger, VestaHome's look and theme. Closed source; the program itself is free.
 - A long press ticks a file and starts choosing; then a tap ticks or unticks more.
 - The volumes (SD card, USB disk, the unit's memory) with their free space; up, back.
 - The view: a list, a table or previews; the order by name, type, size or date; hidden files; extensions.
+- A long list scrolls with the finger or by its wide scroll bar at the panel's edge: drag the thumb, or tap above
+  or below it for a page.
 - The unit's own memory (`\ResidentFlash`, `\SDMMC`, `\StorageFlash`) changed only after a red confirmation,
   `\Windows` only read.
 

@@ -101,7 +101,9 @@ static bool   s_longDone;     // the long press acted: the lift does nothing
 static double s_flingV;       // px/ms, the list under the lifted finger
 static int    s_flingPanel;
 static DWORD  s_flingT;
-enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_MENU, Z_DLG };
+static bool   s_barDrag;     // the finger came down on the scroll bar's thumb: it drags it
+static int    s_downY;       // the finger's shown y at the press (the thumb follows it from there)
+enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_SBAR, Z_MENU, Z_DLG };
 
 // ---------------------------------------------------------------- drawing
 
@@ -153,6 +155,11 @@ static int Items(const Panel* p)   // the entries (no ".." among them: the head'
 static int MaxScroll(const Panel* p)
 {
     return FsMaxScroll(s_mode, Items(p), kListH);
+}
+
+static int ListW(const Panel* p)   // the items' width: the panel's less its scroll bar (fslayout.h FsListW)
+{
+    return FsListW(s_mode, Items(p), kListH, kPanelW);
 }
 
 static void Clamp(Panel* p)
@@ -549,7 +556,7 @@ static void ItemTile(HDC dc, const Item* it, int x, int y, int w, int h)
 static void DrawItem(HDC dc, const Panel* p, int k, int item)
 {
     int x, y, w, h = FsViewOf(s_mode).h;
-    FsItemBox(s_mode, kPanelW, item, &x, &y, &w);
+    FsItemBox(s_mode, ListW(p), item, &x, &y, &w);
     x += k * kPanelW;
     y += kListTop - p->scroll;
     Item it;
@@ -562,6 +569,20 @@ static void DrawItem(HDC dc, const Panel* p, int k, int item)
         ItemTile(dc, &it, x, y, w, h);
     else
         ItemList(dc, &it, x, y, w, h);
+}
+
+// The panel's scroll bar when its list does not fit (a finger's width, VestaHome's look: the track, the thumb on it;
+// held - the accent).
+static void DrawScrollBar(HDC dc, int k)
+{
+    const Panel* p = &s_p[k];
+    FsThumb th = FsThumbOf(s_mode, Items(p), kListH, p->scroll);
+    if (!th.h)
+        return;
+    int bx = k * kPanelW + ListW(p) + 4, bw = kFsBarW - 8;
+    Round(dc, bx, kListTop + 4, bx + bw, kH - 4, 14, s_t.panel);
+    bool held = s_touch.state != VT_UP && s_downZone == Z_SBAR && s_barDrag && s_downPanel == k;
+    Round(dc, bx + 4, kListTop + th.y + 8, bx + bw - 4, kListTop + th.y + th.h - 8, 10, held ? s_t.accent : s_t.muted);
 }
 
 static void DrawList(HDC dc, int k)
@@ -582,11 +603,7 @@ static void DrawList(HDC dc, int k)
     }
     if (!p->bad && !p->l.n)
         Text(dc, x0 + 60, kListTop + 16, kPanelW - 80, L"Пусто", s_fName, s_t.dim);
-    if (MaxScroll(p)) {   // where we are in the list
-        int all = FsLines(Items(p), v.cols) * v.h;
-        int h = kListH * kListH / all, t = kListTop + (kListH - h) * p->scroll / MaxScroll(p);
-        Fill(dc, x0 + kPanelW - 4, t, x0 + kPanelW - 1, t + h, s_t.line);
-    }
+    DrawScrollBar(dc, k);
     s_iconTop = 0;
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
@@ -765,12 +782,17 @@ static int ZoneAt(int x, int y)
         return Z_DLG;
     if (s_menu)
         return Z_MENU;
-    return y < kBarH ? Z_BAR : y < kListTop ? Z_HEAD : Z_LIST;
+    if (y < kBarH)
+        return Z_BAR;
+    if (y < kListTop)
+        return Z_HEAD;
+    int k = x < kPanelW ? 0 : 1;
+    return x - k * kPanelW >= ListW(&s_p[k]) ? Z_SBAR : Z_LIST;
 }
 
 static int RowAt(const Panel* p, int k, int x, int y)   // the item under the finger; -1 none
 {
-    return FsItemAt(s_mode, kPanelW, x - k * kPanelW, y - kListTop, p->scroll, Items(p));
+    return FsItemAt(s_mode, ListW(p), x - k * kPanelW, y - kListTop, p->scroll, Items(p));
 }
 
 static void OpenVols(int k)
@@ -971,6 +993,18 @@ static void LongPress()
     Redraw();
 }
 
+// The finger down on the scroll bar: on the thumb it drags it (Move), above / below it a page at once.
+static void BarDown(int y)
+{
+    s_act = s_downPanel;
+    Panel* p = &s_p[s_downPanel];
+    FsThumb th = FsThumbOf(s_mode, Items(p), kListH, p->scroll);
+    s_barDrag = y - kListTop >= th.y && y - kListTop < th.y + th.h;
+    s_downY = s_touch.y;
+    if (!s_barDrag)
+        p->scroll = FsBarTap(s_mode, Items(p), kListH, p->scroll, y - kListTop);
+}
+
 static void Down(int x, int y)
 {
     KillTimer(s_wnd, TIMER_FLING);
@@ -983,7 +1017,21 @@ static void Down(int x, int y)
     s_keysOn = s_downZone == Z_DLG && KeysDown(x, y);
     if (s_downZone == Z_LIST)
         SetTimer(s_wnd, TIMER_LONG, kLongMs, NULL);
+    if (s_downZone == Z_SBAR)
+        BarDown(y);
     Redraw();
+}
+
+static void BarMove()   // the thumb follows the finger at once (no drag threshold: it was pressed on it)
+{
+    if (!s_barDrag)
+        return;
+    Panel* p = &s_p[s_downPanel];
+    int s = FsBarDrag(s_mode, Items(p), kListH, s_downScroll, s_touch.y - s_downY);
+    if (s != p->scroll) {
+        p->scroll = s;
+        Redraw();
+    }
 }
 
 static void Move(int x, int y)
@@ -993,7 +1041,12 @@ static void Move(int x, int y)
             Redraw();
         return;
     }
-    if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG)
+    int state = VTouchMove(&s_touch, GetTickCount(), x, y);
+    if (s_downZone == Z_SBAR) {
+        BarMove();
+        return;
+    }
+    if (state != VT_DRAG)
         return;
     KillTimer(s_wnd, TIMER_LONG);
     if (s_downZone != Z_LIST || s_longDone)

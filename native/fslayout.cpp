@@ -42,3 +42,41 @@ int FsScrollFor(int mode, int i, int listH)
     FsView v = FsViewOf(mode);
     return i / v.cols * v.h - listH / 2 + v.h / 2;
 }
+
+static int Within(int s, int m)
+{
+    return s < 0 ? 0 : s > m ? m : s;
+}
+
+int FsListW(int mode, int items, int listH, int w)
+{
+    return FsMaxScroll(mode, items, listH) ? w - kFsBarW : w;
+}
+
+FsThumb FsThumbOf(int mode, int items, int listH, int scroll)
+{
+    FsThumb t = { 0, 0 };
+    int m = FsMaxScroll(mode, items, listH);
+    if (!m)
+        return t;
+    t.h = listH * listH / (m + listH);
+    if (t.h < kFsThumbMin)
+        t.h = kFsThumbMin;
+    t.y = (listH - t.h) * Within(scroll, m) / m;
+    return t;
+}
+
+int FsBarTap(int mode, int items, int listH, int scroll, int y)
+{
+    FsThumb t = FsThumbOf(mode, items, listH, scroll);
+    int page = y < t.y ? -listH : y >= t.y + t.h ? listH : 0;
+    return Within(scroll + page, FsMaxScroll(mode, items, listH));
+}
+
+int FsBarDrag(int mode, int items, int listH, int scroll0, int dy)
+{
+    int m = FsMaxScroll(mode, items, listH);
+    if (!m)
+        return 0;
+    return Within(scroll0 + dy * m / (listH - FsThumbOf(mode, items, listH, scroll0).h), m);
+}
