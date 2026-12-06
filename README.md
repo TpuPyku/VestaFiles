@@ -11,6 +11,8 @@ a finger, VestaHome's look and theme. Closed source; the program itself is free.
   or below it for a page.
 - The unit's own memory (`\ResidentFlash`, `\SDMMC`, `\StorageFlash`) changed only after a red confirmation,
   `\Windows` only read.
+- The colours follow the theme and the accent chosen in VestaHome («Настройки → Экран → Тема»), «Как в теме»
+  included (VestaCore `vtheme`).
 
 **VestaNote**, the text editor, is the second program here (`VestaNote.exe` beside `VestaFiles.exe`; VestaFiles
 opens text files in it): the whole file with the finger scrolling it, long lines wrapped, a tap puts the cursor,
