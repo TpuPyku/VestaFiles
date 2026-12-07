@@ -24,7 +24,7 @@ if not exist "%CORE%\vtheme.cpp" set CORE=%~dp0..\core
 if not exist "%CORE%\vtheme.cpp" goto nocore
 echo === VestaCore: %CORE%
 set SRC=%SRC% "%CORE%\vtheme.cpp" "%CORE%\vfont.cpp" "%CORE%\vtouch.cpp" "%CORE%\vkeys.cpp" "%CORE%\vkbd.cpp" "%CORE%\vhap.cpp" "%CORE%\vpic.cpp"
-set NSRC=%NSRC% "%CORE%\vtheme.cpp" "%CORE%\vfont.cpp" "%CORE%\vtouch.cpp" "%CORE%\vkeys.cpp" "%CORE%\vkbd.cpp"
+set NSRC=%NSRC% "%CORE%\vtheme.cpp" "%CORE%\vfont.cpp" "%CORE%\vtouch.cpp" "%CORE%\vkeys.cpp" "%CORE%\vkbd.cpp" "%CORE%\vclip.cpp"
 
 if not exist obj\arm mkdir obj\arm
 if not exist obj\pc  mkdir obj\pc

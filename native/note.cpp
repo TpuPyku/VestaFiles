@@ -15,14 +15,17 @@
 #include "vtheme.h"
 #include "vfont.h"
 #include "vtouch.h"
+#include "vclip.h"
 
 static const wchar_t* kVer = L"0.1";
 #define NOTE_CLASS L"VestaNote_Wnd"
 
 enum { kW = 800, kH = 480, kTopH = 56, kKbTop = 230, kPadX = 14, kRowH = 30, kBtnW = 132 };
-enum { TIMER_LONG = 1, TIMER_NOTE = 2, kLongMs = 600, kNoteMs = 3000 };
+enum { TIMER_LONG = 1, TIMER_NOTE = 2, TIMER_HOLD = 3, kLongMs = 600, kNoteMs = 3000 };
 enum { M_EDIT, M_FIND };
 enum { B_FIND, B_SAVE, B_KEYS, B_CLOSE, B_COUNT };   // the top bar's buttons, right to left from B_CLOSE
+enum { C_PASTE, C_LINE, C_ALL, C_COUNT };          // the clipboard's menu (a long press on the text)
+enum { kMenuW = 220, kMenuH = 56, kMenuGap = 8 };
 
 static NoteDoc  s_doc;
 static wchar_t  s_path[MAX_PATH], s_name[MAX_PATH];
@@ -47,6 +50,9 @@ static bool     s_ask;                 // "Сохранить изменения
 static wchar_t  s_note[96];
 static VTouch   s_touch;
 static int      s_cw[0x500];           // the text font's widths of the first characters (0: not measured yet)
+static bool     s_menu;                // the clipboard's menu shown (s_menuY its top)
+static int      s_menuY;
+static bool     s_held;                // the finger held still on the text: its lift does nothing more
 
 // ---------------------------------------------------------------- the text's measure and rows
 
@@ -262,6 +268,25 @@ static void DrawAsk(HDC dc)
     }
 }
 
+static void MenuRect(int i, RECT* r)
+{
+    int x = (kW - C_COUNT * kMenuW - (C_COUNT - 1) * kMenuGap) / 2 + i * (kMenuW + kMenuGap);
+    SetRect(r, x, s_menuY, x + kMenuW, s_menuY + kMenuH);
+}
+
+static void DrawMenu(HDC dc)   // over the text by the finger: paste (none when read only), the line, all
+{
+    static const wchar_t* kLabel[C_COUNT] = { L"Вставить", L"Копировать строку", L"Копировать всё" };
+    for (int i = 0; i < C_COUNT; i++) {
+        RECT r;
+        MenuRect(i, &r);
+        bool on = i != C_PASTE || !s_doc.ro;
+        Round(dc, r.left - 2, r.top - 2, r.right + 2, r.bottom + 2, 14, s_t.line);
+        Round(dc, r.left, r.top, r.right, r.bottom, 12, s_t.panel2);
+        TextMid(dc, r.left, r.top + 17, kMenuW, kLabel[i], s_fSmall, on ? s_t.text : s_t.off);
+    }
+}
+
 static void Paint(HDC wdc)
 {
     HDC dc = CreateCompatibleDC(wdc);
@@ -278,6 +303,8 @@ static void Paint(HDC wdc)
                            s_fSmall };
             VKbdDraw(dc, &s_kb, &l);
         }
+        if (s_menu)
+            DrawMenu(dc);
     }
     if (s_note[0]) {
         Round(dc, 120, kTopH + 8, kW - 120, kTopH + 56, 20, s_t.panel2);
@@ -373,15 +400,70 @@ static void TopTap(int x)
     }
 }
 
-static void TextTap(int x, int y)   // the cursor there (and the keyboard for typing)
+static void CursorAt(int x, int y)   // the cursor to the finger on the text
 {
     Rows();
     int row = (y - kTopH + s_scroll) / kRowH;
     row = row >= s_nrows ? s_nrows - 1 : row;
     s_doc.cur = NoteAtX(&s_doc, s_rows, s_nrows, row, x - kPadX, CharW, NULL);
+}
+
+static void TextTap(int x, int y)   // the cursor there (and the keyboard for typing)
+{
+    CursorAt(x, y);
     if (!s_kbOn && !s_doc.ro)
         KeysFor(M_EDIT);
     ShowCursor();
+}
+
+// ---------------------------------------------------------------- the clipboard (VestaCore vclip; the user 2026-12-07)
+
+static void Hold(int x, int y)   // held still on the text: the cursor there, the menu over the finger
+{
+    CursorAt(x, y);
+    s_held = true;
+    s_menu = true;
+    int top = y - kMenuH - 24, low = TextBottom() - kMenuH - 4;
+    s_menuY = top < kTopH + 4 ? (y + 24 < low ? y + 24 : low) : top;   // (no room above: under it)
+}
+
+static void CopyOut(int from, int to)
+{
+    int n = NoteCopy(&s_doc, from, to, NULL);
+    wchar_t* s = n ? (wchar_t*)malloc((n + 1) * sizeof(wchar_t)) : NULL;
+    if (s)
+        NoteCopy(&s_doc, from, to, s);
+    Note(!n ? L"Строка пустая" : s && VClipPut(s_wnd, s) ? L"Скопировано" : L"Не скопировано");
+    free(s);
+}
+
+static void Paste()
+{
+    wchar_t* clip = s_doc.ro ? NULL : VClipGet(s_wnd);
+    int n = clip ? NotePaste(&s_doc, clip) : 0;
+    free(clip);
+    Note(n ? L"Вставлено" : s_doc.ro ? L"Только просмотр" : s_doc.n >= ND_MAX ? L"Не вставлено: файл полон" :
+         L"В буфере нет текста");
+    s_rowsOld = true;
+    ShowCursor();
+}
+
+static void MenuTap(int x, int y)   // a button, or anywhere else: the menu away
+{
+    s_menu = false;
+    for (int i = 0; i < C_COUNT; i++) {
+        RECT r;
+        MenuRect(i, &r);
+        if (x < r.left || x >= r.right || y < r.top || y >= r.bottom)
+            continue;
+        int from = 0, to = s_doc.n;
+        if (i == C_PASTE)
+            Paste();
+        else if (i == C_LINE)
+            NoteLineAt(&s_doc, s_doc.cur, &from, &to);
+        if (i != C_PASTE)
+            CopyOut(from, to);
+    }
 }
 
 static void AskTap(int x, int y)
@@ -400,6 +482,8 @@ static void Tap(int x, int y)
 {
     if (s_ask)
         AskTap(x, y);
+    else if (s_menu)
+        MenuTap(x, y);
     else if (y < kTopH)
         TopTap(x);
     else if (y < TextBottom())
@@ -415,6 +499,8 @@ static void Down(int x, int y)
     s_keyDown = !s_ask && s_kbOn && y >= kKbTop && VKbdDown(&s_kb, x, y);
     if (s_keyDown && VKbdHoldable(&s_kb))
         SetTimer(s_wnd, TIMER_LONG, kLongMs, NULL);
+    if (!s_keyDown && !s_ask && !s_menu && y >= kTopH && y < TextBottom())
+        SetTimer(s_wnd, TIMER_HOLD, kLongMs, NULL);   // held still on the text: the clipboard's menu
     Redraw();
 }
 
@@ -425,8 +511,9 @@ static void Move(int x, int y)
             Redraw();
         return;
     }
-    if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG || s_ask)
+    if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG || s_ask || s_held)
         return;
+    KillTimer(s_wnd, TIMER_HOLD);   // (dragged: a scroll, not a hold)
     s_scroll = s_downScroll - s_touch.dy;   // the text follows the finger
     ClampScroll();
     Redraw();
@@ -435,11 +522,14 @@ static void Move(int x, int y)
 static void Up(int x, int y)
 {
     KillTimer(s_wnd, TIMER_LONG);
+    KillTimer(s_wnd, TIMER_HOLD);
     double vx, vy;
     bool drag = VTouchUp(&s_touch, GetTickCount(), &vx, &vy);
     if (s_keyDown) {
         s_keyDown = false;
         KeyUp(x, y);
+    } else if (s_held) {
+        s_held = false;   // (the menu stays: the next tap picks)
     } else if (!drag) {
         Tap(s_touch.px, s_touch.py);
     }
@@ -498,6 +588,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(h, wp);
         if (wp == TIMER_LONG && s_keyDown)
             VKbdHold(&s_kb);
+        else if (wp == TIMER_HOLD)
+            Hold(s_touch.px, s_touch.py);
         else if (wp == TIMER_NOTE)
             s_note[0] = 0;
         Redraw();

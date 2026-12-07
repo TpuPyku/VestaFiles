@@ -150,6 +150,60 @@ void NoteBack(NoteDoc* d)
     d->dirty = true;
 }
 
+static int Clean(const wchar_t* s, wchar_t* out, int room)   // the pasted text cleaned into out, room at most
+{
+    int o = 0;
+    for (; *s && o < room; s++) {
+        if (*s == L'\r' && s[1] == L'\n')
+            continue;   // (its '\n' next)
+        wchar_t c = *s == L'\r' ? L'\n' : *s;
+        if (c >= L' ' || c == L'\n' || c == L'\t')
+            out[o++] = c;
+    }
+    return o;
+}
+
+int NotePaste(NoteDoc* d, const wchar_t* s)
+{
+    int room = ND_MAX - d->n, len = (int)wcslen(s);
+    int k = len < room ? len : room;   // (cleaned, it is never longer)
+    wchar_t* c = k > 0 ? (wchar_t*)malloc(k * sizeof(wchar_t)) : NULL;
+    int n = c ? Clean(s, c, k) : 0;
+    bool ok = n && NoteType(d, c, n);   // (read only: not typed)
+    free(c);
+    return ok ? n : 0;
+}
+
+void NoteLineAt(const NoteDoc* d, int at, int* from, int* to)
+{
+    int s = at;
+    while (s > 0 && d->t[s - 1] != L'\n')
+        s--;
+    int e = at;
+    while (e < d->n && d->t[e] != L'\n')
+        e++;
+    *from = s;
+    *to = e;
+}
+
+int NoteCopy(const NoteDoc* d, int from, int to, wchar_t* out)
+{
+    int o = 0;
+    for (int i = from; i < to; i++) {
+        if (d->t[i] == L'\n') {
+            if (out)
+                out[o] = L'\r';
+            o++;
+        }
+        if (out)
+            out[o] = d->t[i];
+        o++;
+    }
+    if (out)
+        out[o] = 0;
+    return o;
+}
+
 static wchar_t Fold(wchar_t c)   // case aside: Latin and Cyrillic (the CE's CRT knows only ASCII's)
 {
     if ((c >= L'A' && c <= L'Z') || (c >= 0x410 && c <= 0x42F))

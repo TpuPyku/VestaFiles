@@ -240,8 +240,54 @@ static void TestUtf8More()
     free(b);
 }
 
+static void TestClip()   // the clipboard's: pasted cleaned, a line found, copied with CRLF
+{
+    NoteDoc d;
+    NoteLoad(&d, "ab\ncd", 5);
+    d.cur = 1;
+    Check(NotePaste(&d, L"x \r\ny\rz\t\x01w") == 8 && !wcscmp(d.t, L"ax \ny\nz\twb\ncd") && d.cur == 9 && d.dirty,
+          "pasted at the cursor: CRLF and a lone CR - a line end, a space and a tab kept, other controls out");
+    Check(NotePaste(&d, L"q") == 1 && d.n == 14 && d.cur == 10, "one character");
+    Check(NotePaste(&d, L"") == 0 && NotePaste(&d, L"\x02\x03") == 0 && d.n == 14, "nothing to paste: 0, unchanged");
+    d.ro = true;
+    Check(NotePaste(&d, L"q") == 0 && d.n == 14, "read only: not pasted");
+    NoteFree(&d);
+    NoteLoad(&d, "", 0);
+    wchar_t* big = (wchar_t*)malloc((ND_MAX + 11) * sizeof(wchar_t));
+    for (int i = 0; i < ND_MAX + 10; i++)
+        big[i] = L'k';
+    big[ND_MAX + 10] = 0;
+    NoteType(&d, L"12345", 5);
+    Check(NotePaste(&d, big) == ND_MAX - 5 && d.n == ND_MAX, "pasted up to ND_MAX: the rest left out");
+    Check(NotePaste(&d, L"z") == 0 && d.n == ND_MAX, "full: nothing more");
+    free(big);
+    NoteFree(&d);
+
+    NoteLoad(&d, "one\ntwo\n\nend", 12);
+    int from = -1, to = -1;
+    NoteLineAt(&d, 5, &from, &to);
+    Check(from == 4 && to == 7, "the line holding the offset, without its '\\n'");
+    NoteLineAt(&d, 3, &from, &to);
+    Check(from == 0 && to == 3, "on the line's end: that line");
+    NoteLineAt(&d, 0, &from, &to);
+    Check(from == 0 && to == 3, "the first line");
+    NoteLineAt(&d, 8, &from, &to);
+    Check(from == 8 && to == 8, "an empty line: empty");
+    NoteLineAt(&d, 12, &from, &to);
+    Check(from == 9 && to == 12, "the last line, no '\\n' after it; at the text's end");
+
+    wchar_t out[32];
+    Check(NoteCopy(&d, 0, 12, NULL) == 15 && NoteCopy(&d, 0, 12, out) == 15 && !wcscmp(out, L"one\r\ntwo\r\n\r\nend"),
+          "copied with CRLF (the clipboard's), its length without the 0");
+    Check(NoteCopy(&d, 4, 7, out) == 3 && !wcscmp(out, L"two"), "a part");
+    Check(NoteCopy(&d, 5, 5, out) == 0 && !out[0], "nothing: empty");
+    Check(NoteCopy(&d, 9, 12, out) == 3 && !wcscmp(out, L"end"), "to the end");
+    NoteFree(&d);
+}
+
 int main()
 {
+    TestClip();
     TestLoadSave();
     TestEdit();
     TestBig();

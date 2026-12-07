@@ -26,6 +26,13 @@ bool NoteType(NoteDoc* d, const wchar_t* s, int n);       // at the cursor, the 
 void NoteBack(NoteDoc* d);                                // the character before the cursor
 int  NoteFind(const NoteDoc* d, const wchar_t* what, int from);   // case aside, on from, round; -1: none
 
+// The clipboard's (the long press): s pasted at the cursor - CRLF and a lone CR a line end, tabs kept, other controls
+// out, up to ND_MAX; the characters put (0: none, read only or full). The line holding at (0..n), without its '\n'. The
+// text from..to (0..n) with CRLF line ends into out (0-ended; NULL: only counted); its length.
+int  NotePaste(NoteDoc* d, const wchar_t* s);
+void NoteLineAt(const NoteDoc* d, int at, int* from, int* to);
+int  NoteCopy(const NoteDoc* d, int from, int to, wchar_t* out);
+
 // The width of n characters in pixels (the program's font).
 typedef int (*NoteWidthFn)(const wchar_t* s, int n, void* ctx);
 // The rows at a width: each row's start into starts (cap at most); the count. A row ends at '\n' or where the next
