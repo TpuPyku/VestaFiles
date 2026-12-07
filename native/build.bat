@@ -32,6 +32,12 @@ if not exist obj\armn mkdir obj\armn
 if not exist obj\pcn  mkdir obj\pcn
 if not exist "%OUT%" mkdir "%OUT%"
 
+echo === icons (files.rc, note.rc: the same .res for the ARM and PC builds)
+rc /fo obj\files.res files.rc
+if errorlevel 1 goto fail
+rc /fo obj\note.res note.rc
+if errorlevel 1 goto fail
+
 echo === ARM (Windows CE)
 "%VC%\ce\bin\x86_arm\cl.exe" /nologo /O2 /W3 /GS- /TP /c %SRC% /Foobj\arm\ ^
   /DUNICODE /D_UNICODE /DUNDER_CE=0x420 /D_WIN32_WCE=0x420 /DWINCE /DARM /D_ARM_ /DARMV4 /DNDEBUG ^
@@ -41,7 +47,7 @@ if errorlevel 1 goto fail
   /DUNDER_CE=0x420 /D_WIN32_WCE=0x420 /DWINCE /DARM /D_ARM_ /DARMV4 /DNDEBUG /I"%SDK%\Include" /I"%VC%\ce\include"
 if errorlevel 1 goto fail
 "%VC%\ce\bin\x86_arm\link.exe" /nologo /SUBSYSTEM:WINDOWSCE,4.20 /MACHINE:ARM /OUT:"%OUT%\VestaFiles.exe" ^
-  obj\arm\*.obj /LIBPATH:"%SDK%\Lib\armv4" /LIBPATH:"%VC%\ce\lib\armv4" ^
+  obj\arm\*.obj obj\files.res /LIBPATH:"%SDK%\Lib\armv4" /LIBPATH:"%VC%\ce\lib\armv4" ^
   coredll.lib corelibc.lib /NODEFAULTLIB:oldnames.lib
 if errorlevel 1 goto fail
 
@@ -53,7 +59,7 @@ if errorlevel 1 goto fail
 "%VC%\bin\cl.exe" /nologo /O2 /W3 /MT /TC /c %JPG% /Foobj\pc\ /DWIN32 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS ^
   /I"%VC%\include" /I"%VC%\PlatformSDK\Include"
 if errorlevel 1 goto fail
-"%VC%\bin\link.exe" /nologo /SUBSYSTEM:WINDOWS /OUT:"%OUT%\VestaFilesPC.exe" obj\pc\*.obj ^
+"%VC%\bin\link.exe" /nologo /SUBSYSTEM:WINDOWS /OUT:"%OUT%\VestaFilesPC.exe" obj\pc\*.obj obj\files.res ^
   /LIBPATH:"%VC%\lib" /LIBPATH:"%VC%\PlatformSDK\Lib" user32.lib gdi32.lib kernel32.lib
 if errorlevel 1 goto fail
 
@@ -63,7 +69,7 @@ echo === VestaNote: ARM
   /I"%SDK%\Include" /I"%VC%\ce\include" /I"%CORE%"
 if errorlevel 1 goto fail
 "%VC%\ce\bin\x86_arm\link.exe" /nologo /SUBSYSTEM:WINDOWSCE,4.20 /MACHINE:ARM /OUT:"%OUT%\VestaNote.exe" ^
-  obj\armn\*.obj /LIBPATH:"%SDK%\Lib\armv4" /LIBPATH:"%VC%\ce\lib\armv4" ^
+  obj\armn\*.obj obj\note.res /LIBPATH:"%SDK%\Lib\armv4" /LIBPATH:"%VC%\ce\lib\armv4" ^
   coredll.lib corelibc.lib /NODEFAULTLIB:oldnames.lib
 if errorlevel 1 goto fail
 echo === VestaNote: x86
@@ -71,7 +77,7 @@ echo === VestaNote: x86
   /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS ^
   /I"%VC%\include" /I"%VC%\PlatformSDK\Include" /I"%CORE%"
 if errorlevel 1 goto fail
-"%VC%\bin\link.exe" /nologo /SUBSYSTEM:WINDOWS /OUT:"%OUT%\VestaNotePC.exe" obj\pcn\*.obj ^
+"%VC%\bin\link.exe" /nologo /SUBSYSTEM:WINDOWS /OUT:"%OUT%\VestaNotePC.exe" obj\pcn\*.obj obj\note.res ^
   /LIBPATH:"%VC%\lib" /LIBPATH:"%VC%\PlatformSDK\Lib" user32.lib gdi32.lib kernel32.lib
 if errorlevel 1 goto fail
 
