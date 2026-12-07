@@ -29,6 +29,7 @@
 #include "fsops.h"
 #include "vkeys.h"    // VestaCore: the keyboard's text and cursor
 #include "vkbd.h"     // VestaCore: the keyboard's keys
+#include "vfkeys.h"   // the name's page (VestaNote's too)
 #include "vtheme.h"   // VestaCore: VestaHome's colours
 #include "vfont.h"    // VestaCore: the unsmoothed font
 #include "vtouch.h"   // VestaCore: the finger on the resistive panel

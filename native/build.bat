@@ -8,8 +8,8 @@ if "%VS8%"=="" set VS8=C:\Program Files (x86)\Microsoft Visual Studio 8
 set VC=%VS8%\VC
 set SDK=%VS8%\SmartDevices\SDK\PocketPC2003
 set PATH=%VS8%\Common7\IDE;%VC%\bin;%PATH%
-set SRC=files.cpp fsmodel.cpp fsread.cpp fslayout.cpp fsops.cpp fsthumb.cpp vfgdi.cpp
-set NSRC=note.cpp notedoc.cpp fsmodel.cpp fsread.cpp vfgdi.cpp
+set SRC=files.cpp fsmodel.cpp fsread.cpp fslayout.cpp fsops.cpp fsthumb.cpp vfgdi.cpp vfkeys.cpp
+set NSRC=note.cpp notedoc.cpp notename.cpp fsops.cpp fsmodel.cpp fsread.cpp vfgdi.cpp vfkeys.cpp
 set OUT=..\VestaFiles
 rem TJpgDec (the previews' JPEGs, VestaCore vpic): C, compiled on its own (/TC)
 set JPG=..\third_party\tjpgd\tjpgd.c

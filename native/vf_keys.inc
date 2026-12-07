@@ -1,10 +1,9 @@
 ﻿// vf_keys.inc - part of files.cpp (included there, after vf_ops.inc): the keyboard for a name - "Имя" (rename) and
 // "Папка" (a new folder). VestaCore vkeys holds the text and the cursor, VestaCore vkbd the keys (one keyboard for
-// every program, the user 2026-11-28: its long press - the key's others); here the field, "Отмена" and the name
-// checked (fsops.h FsNameOk).
+// every program, the user 2026-11-28: its long press - the key's others), the page vfkeys.h (VestaNote's too); here
+// the name checked (fsops.h FsNameOk).
 
 enum { KEYS_RENAME, KEYS_NEWDIR };
-enum { kKeyTop = 150, kKeyH = 66, kKeyW = 61, kFieldX = 20, kFieldY = 78, kFieldW = 760, kFieldH = 60 };
 enum { KB_CANCEL = -7, KB_FIELD = -8 };
 
 static VKbd    s_kb;      // (its text: s_kb.k)
@@ -19,47 +18,21 @@ static void OpenKeys(int what)
     for (int i = 0; what == KEYS_RENAME && i < p->l.n; i++)
         if (p->l.e[i].sel)
             wcsncpy(s_keysOld, FsName(&p->l, i), kFsPath - 1);
-    RECT area = { 0, kKeyTop, kW, kKeyTop + 5 * kKeyH };
-    VKbdInit(&s_kb, area, L"Готово");
-    VKeysOpen(&s_kb.k, what == KEYS_RENAME ? s_keysOld : L"", VKEYS_MAX - 1);
+    VfKeysOpen(&s_kb, what == KEYS_RENAME ? s_keysOld : L"");
     s_dlg = DLG_KEYS;
-}
-
-static void DrawKey(HDC dc, int x, int y, int w, const wchar_t* text, COLORREF fill, COLORREF ink)
-{
-    Round(dc, x + 3, y + 3, x + w - 3, y + kKeyH - 3, 12, fill);
-    TextMid(dc, x + 3, y + (kKeyH - 19) / 2, w - 6, text, s_fName, ink);
 }
 
 static void DrawKeys(HDC dc)
 {
-    Fill(dc, 0, 0, kW, kH, s_t.ink);
-    Text(dc, kFieldX, 22, 500, s_keysFor == KEYS_RENAME ? L"Новое имя" : L"Новая папка", s_fBold, s_t.text);
-    DrawKey(dc, kW - 170, 6, 160, L"Отмена", s_t.panel2, s_t.text);   // (the field's row: 66 px down)
-    Round(dc, kFieldX, kFieldY, kFieldX + kFieldW, kFieldY + kFieldH, 14, s_t.panel2);
-    SelectObject(dc, s_fName);
-    int cx = VKeysLayout(&s_kb.k, dc, kFieldW - 32);
-    wchar_t shown[VKEYS_MAX];
-    _snwprintf(shown, VKEYS_MAX, L"%.*s", s_kb.k.visN, s_kb.k.text + s_kb.k.view);
-    shown[VKEYS_MAX - 1] = 0;
-    Text(dc, kFieldX + 16, kFieldY + 19, kFieldW - 24, shown, s_fName, s_t.text);
-    Fill(dc, kFieldX + 16 + cx, kFieldY + 14, kFieldX + 18 + cx, kFieldY + kFieldH - 14, s_t.accent);
-    s_kb.okLit = FsNameOk(s_kb.k.text);
-    VKbdLook l = { s_t.panel, s_t.panel2, s_t.accent, s_t.ink, s_t.text, s_t.muted, s_t.line, s_fName, s_fSmall,
-                   s_fName };
-    VKbdDraw(dc, &s_kb, &l);
+    VfKeysDraw(dc, &s_kb, s_keysFor == KEYS_RENAME ? L"Новое имя" : L"Новая папка", &s_t, s_fBold, s_fName, s_fSmall);
 }
 
 static void KeysApply();
 
 static void KeysTap(int x, int y)   // above the keys: "Отмена", the field's cursor (the keys: KeysDown / KeysUp)
 {
-    if (y < kFieldY - 10) {
-        if (x >= kW - 170)
-            s_dlg = DLG_NONE;
-    } else if (y < kKeyTop) {
-        VKeysCursorAt(&s_kb.k, x - kFieldX - 16, kFieldW - 32);
-    }
+    if (VfKeysTap(&s_kb, x, y))
+        s_dlg = DLG_NONE;
 }
 
 static bool KeysDown(int x, int y)   // true: a key of the keyboard pressed (its long press: KeysHold)

@@ -8,7 +8,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "notedoc.h"
-#include "fsread.h"   // FsReadFile
+#include "fsread.h"   // FsReadFile, the save dialog's folders
+#include "fsops.h"    // FsNameOk
+#include "notename.h"
+#include "vfkeys.h"
 #include "vfgdi.h"
 #include "vkeys.h"
 #include "vkbd.h"
@@ -96,11 +99,15 @@ static void Rows()
     s_rowsOld = false;
 }
 
+static int Clamp0(int v, int most)   // v in 0..most (most below 0: 0)
+{
+    v = v > most ? most : v;
+    return v < 0 ? 0 : v;
+}
+
 static void ClampScroll()
 {
-    int most = s_nrows * kRowH - (TextBottom() - kTopH) + kRowH;
-    s_scroll = s_scroll > most ? most : s_scroll;
-    s_scroll = s_scroll < 0 ? 0 : s_scroll;
+    s_scroll = Clamp0(s_scroll, s_nrows * kRowH - (TextBottom() - kTopH) + kRowH);
 }
 
 static void ShowCursor()   // the cursor's row in sight
@@ -178,7 +185,7 @@ static bool Save()   // the old one as .bak; failed - the old one back
             MoveFile(bak, s_path);
     }
     s_doc.dirty = s_doc.dirty && !ok;
-    Note(ok ? L"Сохранено (прежний — .bak)" : L"Не удалось записать");
+    Note(!ok ? L"Не удалось записать" : had ? L"Сохранено (прежний — .bak)" : L"Сохранено");
     return ok;
 }
 
@@ -196,9 +203,9 @@ static const wchar_t* BtnLabel(int b)
     return kLabel[b];
 }
 
-static bool BtnOn(int b)   // a button that would act
+static bool BtnOn(int b)   // a button that would act (a new file: saved even empty)
 {
-    return b != B_SAVE || (s_doc.dirty && !s_doc.ro);
+    return b != B_SAVE || (!s_doc.ro && (s_doc.dirty || !s_path[0]));
 }
 
 static void DrawTop(HDC dc)
@@ -287,6 +294,8 @@ static void DrawMenu(HDC dc)   // over the text by the finger: paste (none when 
     }
 }
 
+#include "note_save.inc"
+
 static void Paint(HDC wdc)
 {
     HDC dc = CreateCompatibleDC(wdc);
@@ -294,6 +303,12 @@ static void Paint(HDC wdc)
     Fill(dc, 0, 0, kW, kH, s_t.ink);
     if (s_ask) {
         DrawAsk(dc);
+    } else if (s_conf) {
+        DrawConf(dc);
+    } else if (s_page == P_NAME) {
+        DrawName(dc);
+    } else if (s_page == P_SAVE) {
+        DrawSave(dc);
     } else {
         DrawTop(dc);
         DrawText_(dc);
@@ -358,6 +373,11 @@ static void TypedEdit(int key, int r)   // a key let go while typing into the te
 static void KeyUp(int x, int y)
 {
     int key = s_kb.pressed, r = VKbdUp(&s_kb, x, y);
+    if (s_page == P_NAME) {
+        if (r == VKB_OK)
+            NameDone();
+        return;
+    }
     if (s_mode == M_FIND) {
         if (r == VKB_OK)
             FindNext();
@@ -379,6 +399,13 @@ static void Close()
 
 static void TopTap(int x)
 {
+    RECT first;
+    BtnRect(0, &first);
+    if (x < first.left - 8) {   // the title: a new file's name (an opened one is renamed in VestaFiles)
+        if (!s_path[0] && !s_doc.ro)
+            NameOpen();
+        return;
+    }
     for (int b = 0; b < B_COUNT; b++) {
         RECT r;
         BtnRect(b, &r);
@@ -391,6 +418,8 @@ static void TopTap(int x)
             Note(L"Только просмотр");
         else if (b == B_FIND || b == B_KEYS)
             KeysFor(mode);
+        else if (b == B_SAVE && !s_path[0])
+            SaOpen(false);
         else if (b == B_SAVE)
             Save();
         else
@@ -472,7 +501,9 @@ static void AskTap(int x, int y)
         return;
     int i = (x - 140) / 176;
     s_ask = false;
-    if (i == 0 && !Save())
+    if (i == 0 && !s_path[0])
+        SaOpen(true);   // (a new file: saved there, then closed)
+    if (i == 0 && (!s_path[0] || !Save()))
         return;
     if (i < 2)
         DestroyWindow(s_wnd);
@@ -482,6 +513,12 @@ static void Tap(int x, int y)
 {
     if (s_ask)
         AskTap(x, y);
+    else if (s_conf)
+        ConfTap(x, y);
+    else if (s_page == P_NAME)
+        s_page = VfKeysTap(&s_kb, x, y) ? s_nameBack : P_NAME;   // ("Отмена", the field's cursor)
+    else if (s_page == P_SAVE)
+        SaTap(x, y);
     else if (s_menu)
         MenuTap(x, y);
     else if (y < kTopH)
@@ -496,10 +533,12 @@ static void Down(int x, int y)
 {
     VTouchDown(&s_touch, GetTickCount(), x, y);
     s_downScroll = s_scroll;
-    s_keyDown = !s_ask && s_kbOn && y >= kKbTop && VKbdDown(&s_kb, x, y);
+    s_saDown = s_saScroll;
+    bool keys = s_page == P_NAME ? y >= kVfKeyTop : s_page == P_TEXT && s_kbOn && y >= kKbTop;
+    s_keyDown = !s_ask && !s_conf && keys && VKbdDown(&s_kb, x, y);
     if (s_keyDown && VKbdHoldable(&s_kb))
         SetTimer(s_wnd, TIMER_LONG, kLongMs, NULL);
-    if (!s_keyDown && !s_ask && !s_menu && y >= kTopH && y < TextBottom())
+    if (!s_keyDown && !s_ask && !s_menu && s_page == P_TEXT && y >= kTopH && y < TextBottom())
         SetTimer(s_wnd, TIMER_HOLD, kLongMs, NULL);   // held still on the text: the clipboard's menu
     Redraw();
 }
@@ -511,8 +550,14 @@ static void Move(int x, int y)
             Redraw();
         return;
     }
-    if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG || s_ask || s_held)
+    if (VTouchMove(&s_touch, GetTickCount(), x, y) != VT_DRAG || s_ask || s_held || s_conf)
         return;
+    if (s_page == P_SAVE) {   // the folders' list follows the finger
+        s_saScroll = s_saDown - s_touch.dy;
+        SaClamp();
+        Redraw();
+        return;
+    }
     KillTimer(s_wnd, TIMER_HOLD);   // (dragged: a scroll, not a hold)
     s_scroll = s_downScroll - s_touch.dy;   // the text follows the finger
     ClampScroll();
@@ -539,10 +584,17 @@ static void Up(int x, int y)
 #ifndef UNDER_CE
 static void PcChar(wchar_t c)   // the PC: the keyboard types too (a check without the finger)
 {
-    if (c == 27) {
+    if (c == 27 && s_page == P_TEXT) {
         Close();
-    } else if (s_kbOn && s_mode == M_FIND) {   // the search's words, as the screen's keys type them
+    } else if (c == 27) {
+        s_page = s_page == P_NAME ? s_nameBack : P_TEXT;
+    } else if (s_page == P_SAVE) {
         if (c == 13)
+            SaGo();
+    } else if ((s_kbOn && s_mode == M_FIND) || s_page == P_NAME) {   // the words, as the screen's keys type them
+        if (c == 13 && s_page == P_NAME)
+            NameDone();
+        else if (c == 13)
             FindNext();
         else if (c == 8)
             VKeysBack(&s_kb.k);
@@ -680,6 +732,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int)
         DispatchMessage(&m);
     }
     NoteFree(&s_doc);
+    FsListFree(&s_saList);
     free(s_rows);
     for (int i = 0; i < 2; i++)
         if (s_fontFile[i][0])
