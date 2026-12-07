@@ -17,7 +17,8 @@ a finger, VestaHome's look and theme. Closed source; the program itself is free.
 **VestaNote**, the text editor, is the second program here (`VestaNote.exe` beside `VestaFiles.exe`; VestaFiles
 opens text files in it): the whole file with the finger scrolling it, long lines wrapped, a tap puts the cursor,
 the shared keyboard (a long press: a key's other characters), search, saved as it was read (UTF-8 with or without
-its BOM, or 1251; CRLF or LF) with the old file kept as `.bak`. A file over a million characters opens read only (its start).
+its BOM, or 1251; CRLF or LF) with the old file kept as `.bak`. A long press on the text puts the cursor there
+and opens the clipboard's menu: paste at the cursor, copy the line, copy all. A file over a million characters opens read only (its start).
 
 Work in progress: browsing, choosing and the operations work; search and favourite folders come next.
 
