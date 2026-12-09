@@ -5,9 +5,20 @@
 #define FSLAYOUT_H
 
 enum { FSM_LIST, FSM_TABLE, FSM_TILES, FSM_COUNT };
+// A view's flag (the user 2026-12-09, «Вид» -> «Длинные имена»): the names in lines - each view's rows higher
+enum { FSM_WRAP = 0x10 };
 
 struct FsView { int cols, h; };
-FsView FsViewOf(int mode);   // list: 1 x 56 px; table: 1 x 40; tiles: 3 x 120
+// list: 1 x 56 px; table: 1 x 40; tiles: 3 x 120; with FSM_WRAP 1 x 80 (2 lines), 1 x 62 (2), 3 x 130 (3);
+// an unknown one: the list
+FsView FsViewOf(int mode);
+
+// A name in lines w px wide, at most maxLines: each line as much as fits (width: n characters' px), broken after a
+// space, '_', '-' or '.' in its second half (or at a space right after it) when there is one, else between
+// characters (one at least); the last line the rest (cut when drawn). The lines' ends into ends (maxLines of room;
+// the spaces at a line's start belong to it - not drawn); their count.
+typedef int (*FsWidthFn)(void* ctx, const wchar_t* s, int n);
+int FsWrap(const wchar_t* s, int w, int maxLines, FsWidthFn width, void* ctx, int* ends);
 
 int FsLines(int items, int cols);
 int FsMaxScroll(int mode, int items, int listH);   // 0: all of it fits

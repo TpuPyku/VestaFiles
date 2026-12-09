@@ -1,5 +1,6 @@
 // VestaFiles' views (fslayout.h) on the PC: where the items are and which one is under the finger.
 #include <stdio.h>
+#include <wchar.h>
 #include "fslayout.h"
 
 static int s_checks, s_failed;
@@ -20,8 +21,56 @@ static bool Box(int mode, int i, int x, int y, int w)
     return bx == x && by == y && bw == w;
 }
 
+static const wchar_t* s_nameEnd;   // the name's end: nothing past it to be measured
+static bool s_overrun;
+
+static int Chars(void*, const wchar_t* s, int n)   // a made-up font: 10 px a character
+{
+    if (s + n > s_nameEnd)
+        s_overrun = true;
+    return n * 10;
+}
+
+static bool Wrap(const wchar_t* s, int w, int maxLines, int n, int e0, int e1 = -1, int e2 = -1)
+{
+    int ends[3] = { -1, -1, -1 };
+    s_nameEnd = s + wcslen(s);
+    s_overrun = false;
+    int got = FsWrap(s, w, maxLines, Chars, 0, ends);
+    return !s_overrun && got == n && ends[0] == e0 && (n < 2 || ends[1] == e1) && (n < 3 || ends[2] == e2);
+}
+
+static void Wrapping()   // the user 2026-12-09: long names in lines
+{
+    Check(FsViewOf(FSM_LIST | FSM_WRAP).h == 80 && FsViewOf(FSM_LIST | FSM_WRAP).cols == 1, "wrap view: list");
+    Check(FsViewOf(FSM_TABLE | FSM_WRAP).h == 62 && FsViewOf(FSM_TABLE | FSM_WRAP).cols == 1, "wrap view: table");
+    Check(FsViewOf(FSM_TILES | FSM_WRAP).h == 130 && FsViewOf(FSM_TILES | FSM_WRAP).cols == 3, "wrap view: tiles");
+    Check(FsViewOf(99 | FSM_WRAP).h == 56 && FsViewOf(-1 & ~FSM_WRAP).h == 56, "wrap view: an unknown one - the list");
+    Check(FsMaxScroll(FSM_LIST | FSM_WRAP, 10, 368) == 800 - 368, "wrap: the scroll by its rows");
+    Check(Wrap(L"short.txt", 100, 2, 1, 9), "wrap: fits - one line");
+    Check(Wrap(L"", 100, 2, 1, 0), "wrap: empty - one line");
+    Check(Wrap(L"abcdefghijklmno", 100, 2, 2, 10, 15), "wrap: no break sign - by characters");
+    Check(Wrap(L"my holiday photo.jpg", 100, 2, 2, 10, 20), "wrap: at the space right after the line");
+    Check(Wrap(L"my holiday photo album x.jpg", 100, 3, 3, 10, 17, 28), "wrap: the spaces after a break skipped");
+    Check(Wrap(L"holiday_photo_2026.jpg", 100, 2, 2, 8, 22), "wrap: after an underscore");
+    Check(Wrap(L"abcdef-ghijklmnop", 100, 2, 2, 7, 17), "wrap: after a hyphen");
+    Check(Wrap(L"abcdefgh.ijklmn", 100, 2, 2, 9, 15), "wrap: after a dot");
+    Check(Wrap(L"ab cdefghijklmnop", 100, 2, 2, 10, 17), "wrap: a break too early - by characters");
+    Check(Wrap(L"abcd_efghijklmn", 100, 2, 2, 5, 15), "wrap: a break just at the line's half");
+    Check(Wrap(L"abc_efghijklmn", 100, 2, 2, 10, 14), "wrap: a break just before the half - by characters");
+    Check(Wrap(L"abcde_ghij klmn", 100, 2, 2, 10, 15), "wrap: the space after the line before an earlier break");
+    Check(Wrap(L"abcdefghijklm", 100, 3, 2, 10, 13), "wrap: a short rest - nothing past the name measured");
+    Check(Wrap(L"abcdefghij  ", 100, 3, 2, 10, 12), "wrap: only spaces after the line");
+    Check(Wrap(L"abcdefghijklmnopqrstuvwxyz0123", 100, 3, 3, 10, 20, 30), "wrap: three lines");
+    Check(Wrap(L"abcdefghijklmnopqrstuvwxyz0123456789", 100, 2, 2, 10, 36), "wrap: the rest in the last line");
+    Check(Wrap(L"abcdefghijklmnopqrstuvwxyz", 100, 1, 1, 26), "wrap: one line - all of it");
+    Check(Wrap(L"abcdefghij", 100, 2, 1, 10), "wrap: just fits");
+    Check(Wrap(L"abcdefghijk", 5, 2, 2, 1, 11), "wrap: narrower than a character - one a line");
+}
+
 int main()
 {
+    Wrapping();
     Check(FsViewOf(FSM_LIST).cols == 1 && FsViewOf(FSM_LIST).h == 56, "view: list");
     Check(FsViewOf(FSM_TABLE).cols == 1 && FsViewOf(FSM_TABLE).h == 40, "view: table");
     Check(FsViewOf(FSM_TILES).cols == 3 && FsViewOf(FSM_TILES).h == 120, "view: tiles");

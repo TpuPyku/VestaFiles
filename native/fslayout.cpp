@@ -3,8 +3,47 @@
 
 FsView FsViewOf(int mode)
 {
-    static const FsView views[FSM_COUNT] = { { 1, 56 }, { 1, 40 }, { 3, 120 } };
-    return views[mode >= 0 && mode < FSM_COUNT ? mode : FSM_LIST];
+    static const FsView views[][FSM_COUNT] = { { { 1, 56 }, { 1, 40 }, { 3, 120 } },
+                                               { { 1, 80 }, { 1, 62 }, { 3, 130 } } };
+    unsigned m = (unsigned)mode & ~FSM_WRAP;   // (a negative one far out of range)
+    return m < FSM_COUNT ? views[(mode & FSM_WRAP) != 0][m] : views[0][FSM_LIST];   // an unknown one: the list
+}
+
+static bool BreakAfter(wchar_t c)
+{
+    return c == L' ' || c == L'_' || c == L'-' || c == L'.';
+}
+
+// The characters of s to put in one line w px wide: as many as fit, back to a break in their second half
+static int LineLen(const wchar_t* s, int n, int w, FsWidthFn width, void* ctx)
+{
+    int cut = n;
+    while (cut > 1 && width(ctx, s, cut) > w)
+        cut--;
+    if (cut >= n)
+        return n;
+    for (int b = cut; b * 2 >= cut; b--)   // (cut >= 1: b too)
+        if (BreakAfter(s[b - 1]) || (b == cut && s[b] == L' '))
+            return b;
+    return cut;
+}
+
+int FsWrap(const wchar_t* s, int w, int maxLines, FsWidthFn width, void* ctx, int* ends)
+{
+    int n = 0, start = 0, k = 0;
+    while (s[n])
+        n++;
+    while (k < maxLines - 1) {   // (the rest that fits leaves below, before start reaches n)
+        int len = LineLen(s + start, n - start, w, width, ctx);
+        if (start + len >= n)
+            break;
+        ends[k++] = start + len;
+        start += len;
+        while (s[start] == L' ')
+            start++;
+    }
+    ends[k++] = n;
+    return k;
 }
 
 int FsLines(int items, int cols)

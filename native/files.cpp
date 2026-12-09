@@ -80,10 +80,16 @@ static FsVol s_vols[12];
 static int   s_nvols;
 
 static bool  s_hidden, s_ext = true;   // the view: hidden files shown, extensions shown
+static bool  s_wrap;                   // the view: long names in lines (the user 2026-12-09; fslayout.h FSM_WRAP)
 static bool  s_locked = true;          // "Защита системы": the unit's memory, \Windows read only (fsmodel.h FsMay)
 static int   s_sort = FSS_NAME;
 static bool  s_desc;
 static int   s_mode = FSM_LIST;           // the view: FSM_* (fslayout.h)
+
+static int Mode()   // the view with its flag: what fslayout lays out
+{
+    return s_mode | (s_wrap ? FSM_WRAP : 0);
+}
 
 static VTheme  s_t;
 static wchar_t s_dir[MAX_PATH], s_ini[MAX_PATH];
@@ -155,12 +161,12 @@ static int Items(const Panel* p)   // the entries (no ".." among them: the head'
 
 static int MaxScroll(const Panel* p)
 {
-    return FsMaxScroll(s_mode, Items(p), kListH);
+    return FsMaxScroll(Mode(), Items(p), kListH);
 }
 
 static int ListW(const Panel* p)   // the items' width: the panel's less its scroll bar (fslayout.h FsListW)
 {
-    return FsListW(s_mode, Items(p), kListH, kPanelW);
+    return FsListW(Mode(), Items(p), kListH, kPanelW);
 }
 
 static void Clamp(Panel* p)
@@ -215,7 +221,7 @@ static void ScrollTo(Panel* p, const wchar_t* name)   // the row of name in view
 {
     for (int i = 0; i < p->l.n; i++)
         if (!_wcsicmp(FsName(&p->l, i), name)) {
-            p->scroll = FsScrollFor(s_mode, i, kListH);
+            p->scroll = FsScrollFor(Mode(), i, kListH);
             break;
         }
     Clamp(p);
@@ -303,6 +309,8 @@ static void IniLoad()
             s_hidden = atoi(eq) != 0;
         else if (!strcmp(line, "ext"))
             s_ext = atoi(eq) != 0;
+        else if (!strcmp(line, "wrap"))
+            s_wrap = atoi(eq) != 0;
         else if (!strcmp(line, "sort"))
             s_sort = atoi(eq) >= 0 && atoi(eq) < FSS_COUNT ? atoi(eq) : FSS_NAME;
         else if (!strcmp(line, "desc"))
@@ -320,8 +328,8 @@ static void IniSave()
     for (int k = 0; k < 2; k++)
         WideCharToMultiByte(CP_UTF8, 0, s_p[k].dir, -1, dirs[k], sizeof(dirs[k]), NULL, NULL);
     int n = _snprintf(buf, sizeof(buf),
-                      "hidden=%d\r\next=%d\r\nsort=%d\r\ndesc=%d\r\nview=%d\r\nleft=%s\r\nright=%s\r\n",
-                      s_hidden, s_ext, s_sort, s_desc, s_mode, dirs[0], dirs[1]);
+                      "hidden=%d\r\next=%d\r\nwrap=%d\r\nsort=%d\r\ndesc=%d\r\nview=%d\r\nleft=%s\r\nright=%s\r\n",
+                      s_hidden, s_ext, s_wrap, s_sort, s_desc, s_mode, dirs[0], dirs[1]);
     if (n < 0)
         return;
     HANDLE f = CreateFile(s_ini, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -502,18 +510,51 @@ static void TickBox(HDC dc, const Item* it, int bx, int by, int s)   // while ch
         Icon_(IC_TICK, bx + 3, by + 3, s - 6, s_t.ink);
 }
 
+struct NameFont {
+    HDC dc;
+    HFONT f;
+};
+
+static int NameWidth(void* ctx, const wchar_t* s, int n)
+{
+    NameFont* nf = (NameFont*)ctx;
+    return TextW(nf->dc, nf->f, s, n);
+}
+
+// The name in up to `lines` lines from y (FsWrap), each lineH lower; mid - centred (tiles). The last one gets the "…".
+// Returns the lines drawn.
+static int NameLines(HDC dc, const Item* it, int x, int y, int w, int lines, int lineH, HFONT f, bool mid)
+{
+    NameFont nf = { dc, f };
+    int ends[3], start = 0;
+    int n = FsWrap(it->name, w, lines < 3 ? lines : 3, NameWidth, &nf, ends);
+    for (int k = 0; k < n; k++) {
+        while (k > 0 && it->name[start] == L' ')
+            start++;
+        wchar_t one[kFsPath];
+        _snwprintf(one, kFsPath, L"%.*s", ends[k] - start, it->name + start);
+        one[kFsPath - 1] = 0;
+        if (mid)
+            TextMid(dc, x, y + k * lineH, w, one, f, NameColor(it));
+        else
+            Text(dc, x, y + k * lineH, w, one, f, NameColor(it));
+        start = ends[k];
+    }
+    return n;
+}
+
 static void ItemList(HDC dc, const Item* it, int x, int y, int w, int h)   // icon, name, size · date under it
 {
     Icon_(it->icon, x + 16, y + (h - 32) / 2, 32, it->ic);
-    int right = it->p->pick.on ? 52 : 12;
+    int right = it->p->pick.on ? 52 : 12, lines = s_wrap ? 2 : 1;
     const FsEntry* e = &it->p->l.e[it->i];
-    Text(dc, x + 60, y + 7, w - 60 - right, it->name, s_fName, NameColor(it));
+    lines = NameLines(dc, it, x + 60, y + 7, w - 60 - right, lines, 24, s_fName, false);   // (the sub line under it)
     wchar_t sub[64], size[32], when[24];
     Ago(e->time, when, 24);
     FsSizeText(e->size, size, 32);
     _snwprintf(sub, 64, it->dir ? L"%s" : L"%s · %s", it->dir ? when : size, when);
     sub[63] = 0;
-    Text(dc, x + 60, y + 31, w - 60 - right, sub, s_fSmall, s_t.dim);
+    Text(dc, x + 60, y + 7 + lines * 24, w - 60 - right, sub, s_fSmall, s_t.dim);
     TickBox(dc, it, x + w - 44, y + (h - 28) / 2, 28);
 }
 
@@ -522,7 +563,8 @@ static void ItemTable(HDC dc, const Item* it, int x, int y, int w, int h)   // o
     Icon_(it->icon, x + 10, y + (h - 24) / 2, 24, it->ic);
     int right = it->p->pick.on ? 40 : 8, dateW = 104, sizeW = 64;
     int nameW = w - 42 - right - dateW - sizeW - 8;
-    Text(dc, x + 42, y + (h - 19) / 2, nameW, it->name, s_fName, NameColor(it));
+    int lines = s_wrap ? 2 : 1;
+    NameLines(dc, it, x + 42, y + (h - 19 - (lines - 1) * 22) / 2, nameW, lines, 22, s_fName, false);
     const FsEntry* e = &it->p->l.e[it->i];
     wchar_t size[32], when[24];
     Ago(e->time, when, 24);
@@ -537,27 +579,19 @@ static void ItemTable(HDC dc, const Item* it, int x, int y, int w, int h)   // o
 
 static bool ThumbDraw(const Item* it, int x, int y, int w);   // (vf_thumb.inc)
 
-// A tile: a picture's own preview, else the big icon; the name in two lines under it.
+// A tile: a picture's own preview, else the big icon; the name in two lines under it (three with «Длинные имена»).
 static void ItemTile(HDC dc, const Item* it, int x, int y, int w, int h)
 {
     if (!ThumbDraw(it, x, y, w))
         Icon_(it->icon, x + (w - 52) / 2, y + 12, 52, it->ic);
-    int n = (int)wcslen(it->name), cut = n;
-    while (cut > 1 && TextW(dc, s_fSmall, it->name, cut) > w - 12)
-        cut--;
-    wchar_t one[kFsPath];
-    _snwprintf(one, kFsPath, L"%.*s", cut, it->name);
-    one[kFsPath - 1] = 0;
-    TextMid(dc, x + 6, y + 70, w - 12, one, s_fSmall, NameColor(it));
-    if (cut < n)
-        TextMid(dc, x + 6, y + 88, w - 12, it->name + cut, s_fSmall, NameColor(it));
+    NameLines(dc, it, x + 6, y + 70, w - 12, s_wrap ? 3 : 2, 18, s_fSmall, true);
     TickBox(dc, it, x + w - 34, y + 8, 26);
 }
 
 static void DrawItem(HDC dc, const Panel* p, int k, int item)
 {
-    int x, y, w, h = FsViewOf(s_mode).h;
-    FsItemBox(s_mode, ListW(p), item, &x, &y, &w);
+    int x, y, w, h = FsViewOf(Mode()).h;
+    FsItemBox(Mode(), ListW(p), item, &x, &y, &w);
     x += k * kPanelW;
     y += kListTop - p->scroll;
     Item it;
@@ -577,7 +611,7 @@ static void DrawItem(HDC dc, const Panel* p, int k, int item)
 static void DrawScrollBar(HDC dc, int k)
 {
     const Panel* p = &s_p[k];
-    FsThumb th = FsThumbOf(s_mode, Items(p), kListH, p->scroll);
+    FsThumb th = FsThumbOf(Mode(), Items(p), kListH, p->scroll);
     if (!th.h)
         return;
     int bx = k * kPanelW + ListW(p) + 4, bw = kFsBarW - 8;
@@ -596,7 +630,7 @@ static void DrawList(HDC dc, int k)
     Fill(dc, x0, kListTop, x0 + kPanelW, kH, s_t.ink);
     if (p->bad)
         Text(dc, x0 + 20, kListTop + 20, kPanelW - 40, L"Папка не читается", s_fName, s_t.stop);
-    FsView v = FsViewOf(s_mode);
+    FsView v = FsViewOf(Mode());
     for (int item = p->scroll / v.h * v.cols; item < Items(p); item++) {
         if (item / v.cols * v.h - p->scroll >= kListH)
             break;
@@ -613,7 +647,7 @@ static void DrawList(HDC dc, int k)
 // ---------------------------------------------------------------- the menus (over a panel)
 
 enum { kMenuRowH = 56, kMenuW = 380 };
-enum { MV_SORT, MV_MODE, MV_HIDDEN, MV_EXT, MV_GUARD, MV_SAME, MV_SWAP, MV_COUNT };
+enum { MV_SORT, MV_MODE, MV_HIDDEN, MV_EXT, MV_WRAP, MV_GUARD, MV_SAME, MV_SWAP, MV_COUNT };
 static const wchar_t* kSortName[FSS_COUNT] = { L"Имя", L"Тип", L"Размер", L"Дата" };
 static const wchar_t* kModeName[FSM_COUNT] = { L"Список", L"Таблица", L"Превью" };
 
@@ -678,14 +712,16 @@ static int SegmentAt(int mx, int n)   // -1: none
 
 static bool* ViewToggle(int r)   // the setting a row of "Вид" switches; NULL - a row that acts
 {
-    return r == MV_HIDDEN ? &s_hidden : r == MV_EXT ? &s_ext : r == MV_GUARD ? &s_locked : NULL;
+    return r == MV_HIDDEN ? &s_hidden : r == MV_EXT ? &s_ext : r == MV_WRAP ? &s_wrap : r == MV_GUARD ? &s_locked
+           : NULL;
 }
 
 static void DrawView(HDC dc, int x, int y)
 {
     Segments(dc, x, y, kSortName, FSS_COUNT, s_sort, s_desc ? L"↓" : L"↑");
     Segments(dc, x, y + kMenuRowH, kModeName, FSM_COUNT, s_mode, NULL);
-    static const wchar_t* lines[MV_COUNT] = { NULL, NULL, L"Скрытые файлы", L"Расширения", L"Защита системы",
+    static const wchar_t* lines[MV_COUNT] = { NULL, NULL, L"Скрытые файлы", L"Расширения",
+                                             L"Длинные имена", L"Защита системы",
                                              L"Та же папка напротив", L"Поменять панели" };
     for (int r = MV_HIDDEN; r < MV_COUNT; r++) {
         int ry = y + r * kMenuRowH;
@@ -793,7 +829,7 @@ static int ZoneAt(int x, int y)
 
 static int RowAt(const Panel* p, int k, int x, int y)   // the item under the finger; -1 none
 {
-    return FsItemAt(s_mode, ListW(p), x - k * kPanelW, y - kListTop, p->scroll, Items(p));
+    return FsItemAt(Mode(), ListW(p), x - k * kPanelW, y - kListTop, p->scroll, Items(p));
 }
 
 static void OpenVols(int k)
@@ -896,6 +932,9 @@ static void ViewTap(int r, int mx)
         if (r == MV_GUARD)
             Note(s_locked ? L"Защита включена: \\ResidentFlash и \\Windows — только чтение"
                           : L"Защита выключена: изменения в памяти ГУ — после подтверждения");
+        else if (r == MV_WRAP)
+            for (int k = 0; k < 2; k++)
+                Clamp(&s_p[k]);   // (the rows higher or lower: the scroll within the list)
         else
             ResortAll();
         return;
@@ -999,11 +1038,11 @@ static void BarDown(int y)
 {
     s_act = s_downPanel;
     Panel* p = &s_p[s_downPanel];
-    FsThumb th = FsThumbOf(s_mode, Items(p), kListH, p->scroll);
+    FsThumb th = FsThumbOf(Mode(), Items(p), kListH, p->scroll);
     s_barDrag = y - kListTop >= th.y && y - kListTop < th.y + th.h;
     s_downY = s_touch.y;
     if (!s_barDrag)
-        p->scroll = FsBarTap(s_mode, Items(p), kListH, p->scroll, y - kListTop);
+        p->scroll = FsBarTap(Mode(), Items(p), kListH, p->scroll, y - kListTop);
 }
 
 static void Down(int x, int y)
@@ -1028,7 +1067,7 @@ static void BarMove()   // the thumb follows the finger at once (no drag thresho
     if (!s_barDrag)
         return;
     Panel* p = &s_p[s_downPanel];
-    int s = FsBarDrag(s_mode, Items(p), kListH, s_downScroll, s_touch.y - s_downY);
+    int s = FsBarDrag(Mode(), Items(p), kListH, s_downScroll, s_touch.y - s_downY);
     if (s != p->scroll) {
         p->scroll = s;
         Redraw();
