@@ -8,9 +8,11 @@ if "%VS8%"=="" set VS8=C:\Program Files (x86)\Microsoft Visual Studio 8
 set VC=%VS8%\VC
 set PATH=%VS8%\Common7\IDE;%VC%\bin;%PATH%
 cd /d "%~dp0"
+set CORE=..\..\VestaCore
+if not exist "%CORE%\vaspect.h" set CORE=..\core
 if not exist obj mkdir obj
 "%VC%\bin\cl.exe" /nologo %OPT% /W3 /MT /TP test_fslayout.cpp fslayout.cpp /Foobj\ /Fdobj\ /Feobj\test_fslayout.exe ^
-  /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /I"%VC%\include" /I"%VC%\PlatformSDK\Include" ^
+  /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /I"%CORE%" /I"%VC%\include" /I"%VC%\PlatformSDK\Include" ^
   /link /LIBPATH:"%VC%\lib" /LIBPATH:"%VC%\PlatformSDK\Lib" kernel32.lib >obj\build_fslayout.log || (type obj\build_fslayout.log & exit /b 1)
 if "%1"=="build" exit /b 0
 obj\test_fslayout.exe

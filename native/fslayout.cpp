@@ -1,5 +1,6 @@
 // fslayout.cpp - VestaFiles: a panel's items on the screen by the view (fslayout.h).
 #include "fslayout.h"
+#include "vaspect.h"
 
 FsView FsViewOf(int mode)
 {
@@ -118,4 +119,11 @@ int FsBarDrag(int mode, int items, int listH, int scroll0, int dy)
     if (!m)
         return 0;
     return Within(scroll0 + dy * m / (listH - FsThumbOf(mode, items, listH, scroll0).h), m);
+}
+
+int FsNarrow(int* x, int w, bool asp)
+{
+    int n = PxAspX(w, asp), in = (w - n) / 2;
+    *x += in;
+    return n;
 }

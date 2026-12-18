@@ -23,7 +23,7 @@ static DWORD WINAPI ThumbThread(LPVOID)
 
 static void ThumbStart()
 {
-    FsThumbInit(&s_thumbs, ThumbMake);
+    FsThumbInit(&s_thumbs, ThumbMake, s_asp);
     s_thumbWake = CreateEvent(NULL, FALSE, FALSE, NULL);
     s_thumbThread = s_thumbWake ? CreateThread(NULL, 0, ThumbThread, NULL, 0, NULL) : NULL;
     if (s_thumbThread)

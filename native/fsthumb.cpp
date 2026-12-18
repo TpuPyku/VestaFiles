@@ -1,13 +1,15 @@
 // fsthumb.cpp - see fsthumb.h. One lock over the slots; the picture is made outside it. A slot being made is never
 // given to another path, so the worker's slot stays its own while it decodes.
 #include "fsthumb.h"
+#include "vaspect.h"
 #include <string.h>
 
-void FsThumbInit(FsThumbs* t, FsThumbMake make)
+void FsThumbInit(FsThumbs* t, FsThumbMake make, bool asp)
 {
     memset(t->s, 0, sizeof(t->s));
     t->asks = 0;
     t->make = make;
+    t->asp = asp;
     InitializeCriticalSection(&t->cs);
 }
 
@@ -62,6 +64,13 @@ const Pic* FsThumbGet(FsThumbs* t, const wchar_t* path, bool* failed)
     return got;
 }
 
+static void Narrow(Pic* p)   // asked wider (the unit's pixels, vaspect.h): narrowed to the tile's width
+{
+    PxAspSqueeze(p->px, p->w, p->h, kFsThumbW);
+    if (p->w > kFsThumbW)
+        p->w = kFsThumbW;
+}
+
 bool FsThumbWork(FsThumbs* t)
 {
     wchar_t path[MAX_PATH];
@@ -79,7 +88,9 @@ bool FsThumbWork(FsThumbs* t)
         return false;
     Pic pic;
     memset(&pic, 0, sizeof(pic));
-    bool ok = t->make(path, kFsThumbW, kFsThumbH, &pic) == PIC_OK;
+    bool ok = t->make(path, PxAspUnX(kFsThumbW, t->asp), kFsThumbH, &pic) == PIC_OK;
+    if (ok)
+        Narrow(&pic);
     EnterCriticalSection(&t->cs);
     FsThumbSlot& s = t->s[i];
     s.pic = pic;

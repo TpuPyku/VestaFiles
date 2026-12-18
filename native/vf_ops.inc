@@ -233,9 +233,7 @@ static void DrawConflict(HDC dc)
     t[kFsPath + 63] = 0;
     TextLines(dc, s_dlgTop + 70, t, s_t.muted);
     int ty = s_dlgTop + 140;   // "for all"
-    Round(dc, DlgX() + 24, ty, DlgX() + 56, ty + 32, 8, s_askAll ? s_t.accent : s_t.line);
-    if (s_askAll)
-        Icon_(IC_TICK, DlgX() + 28, ty + 4, 24, s_t.ink);
+    TickSquare(dc, DlgX() + 24, ty, 32, s_askAll);
     Text(dc, DlgX() + 70, ty + 5, 300, L"Для всех", s_fName, s_t.text);
     Buttons(4, L"Заменить", s_t.accent, FSC_REPLACE, L"Пропустить", s_t.panel2, FSC_SKIP, L"Оставить оба",
             s_t.panel2, FSC_BOTH, L"Отмена", s_t.panel2, FSC_CANCEL);

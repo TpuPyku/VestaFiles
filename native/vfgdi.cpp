@@ -30,11 +30,11 @@ void Fill(HDC dc, int l, int t, int r, int b, COLORREF c)
     DeleteObject(br);
 }
 
-void Round(HDC dc, int l, int t, int r, int b, int rad, COLORREF c)
+void Round(HDC dc, int l, int t, int r, int b, int rad, COLORREF c, int radW)
 {
     HBRUSH br = CreateSolidBrush(c);
     HGDIOBJ ob = SelectObject(dc, br), op = SelectObject(dc, GetStockObject(NULL_PEN));
-    RoundRect(dc, l, t, r + 1, b + 1, rad, rad);
+    RoundRect(dc, l, t, r + 1, b + 1, radW ? radW : rad, rad);
     SelectObject(dc, ob);
     SelectObject(dc, op);
     DeleteObject(br);

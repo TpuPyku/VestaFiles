@@ -136,6 +136,14 @@ int main()
     Check(FsBarDrag(FSM_LIST, 20, 364, 0, -10) == 0, "drag: not above the top");
     Check(FsBarDrag(FSM_LIST, 20, 364, 0, 1000) == 756, "drag: not past the end");
     Check(FsBarDrag(FSM_LIST, 6, 364, 0, 50) == 0, "drag: no bar - no scroll");
+
+    // what keeps its proportions on the unit (its pixels 1.106 times wider than tall): narrower, its middle kept
+    int x = 100;
+    Check(FsNarrow(&x, 52, true) == 47 && x == 102, "narrow: the tile's icon 52 -> 47 px, 2 px in");
+    x = 10;
+    Check(FsNarrow(&x, 28, true) == 25 && x == 11, "narrow: a bar icon 28 -> 25 px, 1 px in");
+    x = 10;
+    Check(FsNarrow(&x, 28, false) == 28 && x == 10, "narrow off (the PC's square pixels): as it was");
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed;
 }

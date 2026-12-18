@@ -22,10 +22,11 @@ struct FsThumbs {
     FsThumbSlot      s[kFsThumbs];
     DWORD            asks;
     FsThumbMake      make;
+    bool             asp;   // the unit's pixels (VestaCore vaspect.h): each picture asked wider, then narrowed
     CRITICAL_SECTION cs;
 };
 
-void FsThumbInit(FsThumbs* t, FsThumbMake make);
+void FsThumbInit(FsThumbs* t, FsThumbMake make, bool asp = false);
 void FsThumbFree(FsThumbs* t);   // the pictures freed (the worker stopped first)
 // The window: the thumbnail of path when it is made; NULL - being made, or it could not be (*failed true then).
 const Pic* FsThumbGet(FsThumbs* t, const wchar_t* path, bool* failed);

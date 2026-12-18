@@ -38,4 +38,8 @@ FsThumb FsThumbOf(int mode, int items, int listH, int scroll);
 int     FsBarTap(int mode, int items, int listH, int scroll, int y);      // y from the bar's top
 int     FsBarDrag(int mode, int items, int listH, int scroll0, int dy);   // dy: the finger's way since at scroll0
 
+// A thing w px wide at *x that keeps its proportions (an icon, a box to tick): its width on the screen - on the unit
+// (asp: its pixels 1.106 times wider than tall, VestaCore vaspect.h) narrower, *x moved to keep its middle.
+int FsNarrow(int* x, int w, bool asp);
+
 #endif

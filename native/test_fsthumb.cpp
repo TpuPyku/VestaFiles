@@ -45,6 +45,54 @@ static int Make(const wchar_t* path, int w, int h, Pic* out)
     return PIC_OK;
 }
 
+static int s_askedW;   // the width the ramp maker was asked for
+
+// A picture w x h: its row's number in blue, a ramp across in green (0 at the left, 63 at the right).
+static int MakeRamp(const wchar_t*, int w, int h, Pic* out)
+{
+    s_askedW = w;
+    memset(out, 0, sizeof(*out));
+    out->w = w;
+    out->h = h;
+    out->px = (unsigned short*)malloc(w * h * 2);
+    for (int i = 0; i < w * h; i++)
+        out->px[i] = (unsigned short)(i / w & 31 | (i % w * 63 / (w - 1)) << 5);
+    return PIC_OK;
+}
+
+static const Pic* MadeRamp(FsThumbs* t, bool asp)   // one preview made with the ramp maker
+{
+    FsThumbInit(t, MakeRamp, asp);
+    bool f;
+    FsThumbGet(t, L"\\a.jpg", &f);
+    FsThumbWork(t);
+    return FsThumbGet(t, L"\\a.jpg", &f);
+}
+
+// The unit's pixels 1.106 times wider than tall: the preview asked as wide as its tile is in upright pixels, then
+// narrowed to the tile's width - a round thing in the picture round on the screen.
+static void TestAspect()
+{
+    FsThumbs t;
+    const Pic* p = MadeRamp(&t, true);
+    Check(s_askedW == 124, "aspect: asked 124 wide (the tile's 112 in upright pixels)");
+    Check(p && p->w == kFsThumbW && p->h == kFsThumbH, "aspect: narrowed to the tile, 112 x 60");
+    bool rows = true, ramp = true;
+    for (int i = 0; p && i < p->w * p->h; i++) {
+        rows = rows && (p->px[i] & 31) == (i / p->w & 31);
+        ramp = ramp && (i % p->w == 0 || (p->px[i] >> 5) >= (p->px[i - 1] >> 5));
+    }
+    Check(rows, "aspect: each row its own, packed 112 apart");
+    Check(ramp && p && (p->px[0] >> 5) < 2 && (p->px[p->w - 1] >> 5) > 61, "aspect: the whole width squeezed in");
+    FsThumbFree(&t);
+    p = MadeRamp(&t, false);
+    bool same = true;
+    for (int i = 0; p && i < p->w * p->h; i++)
+        same = same && p->px[i] == (i / p->w & 31 | (i % p->w * 63 / (p->w - 1)) << 5);
+    Check(s_askedW == kFsThumbW && p && p->w == kFsThumbW && same, "aspect off (the PC): asked 112, as made");
+    FsThumbFree(&t);
+}
+
 static void Path(wchar_t* p, int i)
 {
     _snwprintf(p, MAX_PATH, L"\\SDMemory\\Фото\\%03d.jpg", i);
@@ -235,6 +283,7 @@ int main()
     TestReuse();
     TestDuring();
     TestTaken();
+    TestAspect();
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed;
 }

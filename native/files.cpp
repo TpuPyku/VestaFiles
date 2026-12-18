@@ -36,6 +36,15 @@
 #include "vhap.h"     // VestaCore: VestaHome's commands (a file opened there)
 #include "fsthumb.h"  // the previews (VestaCore vpic)
 #include "vfgdi.h"    // the GDI helpers (VestaNote's too)
+#include "vaspect.h"  // VestaCore: the unit's pixels wider than tall - round and square things drawn narrower
+
+// The pixels' aspect corrected (vaspect.h): always on the unit; the PC's square pixels as they are unless started
+// with /aspect (to see the unit's look in a screenshot).
+#ifdef UNDER_CE
+static const bool s_asp = true;
+#else
+static bool s_asp;
+#endif
 
 static const wchar_t* kVer = L"0.1";
 #define APP_CLASS L"VestaFiles_Wnd"
@@ -118,12 +127,14 @@ enum { Z_NONE, Z_BAR, Z_HEAD, Z_LIST, Z_SBAR, Z_MENU, Z_DLG };
 // the back arrow - GDI's clip region does not hold for pixels written straight into the DIB)
 static int s_iconTop;
 
-// An icon scaled to size at (x, y), painted in c (the picture is its mask: VestaHome's icons are white).
+// An icon scaled to size at (x, y), painted in c (the picture is its mask: VestaHome's icons are white); on the unit
+// narrower, centred: square there (fslayout.h FsNarrow).
 static void Icon_(Icon ic, int x, int y, int size, COLORREF c)
 {
     const Img& im = s_icon[ic];
     if (!im.px)
         return;
+    int w = FsNarrow(&x, size, s_asp);
 #ifndef UNDER_CE
     GdiFlush();   // the desktop's GDI batches its drawing: finished before the pixels are touched
 #endif
@@ -133,8 +144,8 @@ static void Icon_(Icon ic, int x, int y, int size, COLORREF c)
             continue;
         const unsigned char* row = im.px + (dy * im.h / size) * im.w * 4;
         unsigned short* dst = s_bits + (kH - 1 - py) * kW;
-        for (int dx = 0; dx < size; dx++) {
-            int px = x + dx, a = row[(dx * im.w / size) * 4 + 3];
+        for (int dx = 0; dx < w; dx++) {
+            int px = x + dx, a = row[(dx * im.w / w) * 4 + 3];
             if (px < 0 || px >= kW || !a)
                 continue;
             unsigned p = dst[px];
@@ -501,13 +512,19 @@ static COLORREF NameColor(const Item* it)   // (the hidden ones dimmed)
     return it->p->l.e[it->i].attr & FILE_ATTRIBUTE_HIDDEN ? s_t.dim : s_t.text;
 }
 
+// A box to tick, s px square at x, y (on the unit narrower, centred: square there); on: the accent, the tick in it.
+static void TickSquare(HDC dc, int x, int y, int s, bool on)
+{
+    int bx = x, w = FsNarrow(&bx, s, s_asp), in = s / 8;
+    Round(dc, bx, y, bx + w, y + s, 8, on ? s_t.accent : s_t.line, PxAspX(8, s_asp));
+    if (on)
+        Icon_(IC_TICK, x + in, y + in, s - 2 * in, s_t.ink);
+}
+
 static void TickBox(HDC dc, const Item* it, int bx, int by, int s)   // while choosing
 {
-    if (!it->p->pick.on)
-        return;
-    Round(dc, bx, by, bx + s, by + s, 8, Ticked(it) ? s_t.accent : s_t.line);
-    if (Ticked(it))
-        Icon_(IC_TICK, bx + 3, by + 3, s - 6, s_t.ink);
+    if (it->p->pick.on)
+        TickSquare(dc, bx, by, s, Ticked(it));
 }
 
 struct NameFont {
@@ -683,10 +700,13 @@ static void DrawVols(HDC dc, int x, int y)
     }
 }
 
-static void Toggle(HDC dc, int x, int y, bool on)   // a switch at its right end
+// A switch at its right end (56 x 28, its knob round): on the unit narrower about its middle, round there (vaspect.h).
+static void Toggle(HDC dc, int x, int y, bool on)
 {
-    Round(dc, x - 56, y + 16, x, y + 44, 28, on ? s_t.accent : s_t.off);
-    Round(dc, on ? x - 26 : x - 52, y + 20, on ? x - 4 : x - 30, y + 40, 20, s_t.text);
+    int m = x - 28, k = on ? 2 : -24;   // its middle; the knob's left from it
+    Round(dc, m - PxAspX(28, s_asp), y + 16, m + PxAspX(28, s_asp), y + 44, 28, on ? s_t.accent : s_t.off,
+          PxAspX(28, s_asp));
+    Round(dc, m + PxAspX(k, s_asp), y + 20, m + PxAspX(k + 22, s_asp), y + 40, 20, s_t.text, PxAspX(20, s_asp));
 }
 
 // A row of n parts (the order, the view), the chosen one in the accent; mark: after the chosen one's name.
@@ -1276,9 +1296,12 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 #ifdef UNDER_CE
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 #else
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int)
 #endif
 {
+#ifndef UNDER_CE
+    s_asp = wcsstr(cmd, L"/aspect") != NULL;
+#endif
     CreateMutex(NULL, FALSE, L"VestaFiles_Once");   // one copy: a second start shows the running one
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND prev = FindWindow(APP_CLASS, NULL);
