@@ -46,7 +46,7 @@ static const bool s_asp = true;
 static bool s_asp;
 #endif
 
-static const wchar_t* kVer = L"0.1";
+static const wchar_t* kVer = L"0.2";
 #define APP_CLASS L"VestaFiles_Wnd"
 #define WM_FILES_SHOW (WM_APP + 1)
 
@@ -417,10 +417,10 @@ static bool ActOn(int a)
 
 // What a grey button says when pressed (the user 2026-11-28: nothing could be done and nothing said why)
 static const wchar_t* const kWhyText[] = {
-    L"", L"Сначала выберите: долгое нажатие на файл", L"Новое имя — только одному", L"Папка пуста",
-    L"Выбранное — только чтение: «Вид» → «Защита системы»", L"Выбранное менять нельзя (корень, папка тома)",
-    L"Эта папка — только чтение: «Вид» → «Защита системы»", L"В эту папку ничего не положить (корень)",
-    L"Вторая панель — только чтение: «Вид» → «Защита системы»", L"Во вторую панель не положить: откройте в ней папку" };
+    L"", L"Сначала выберите файл долгим нажатием", L"Выберите что-то одно", L"Папка пуста",
+    L"Файлы защищены: «Вид» → «Защита системы»", L"Это менять нельзя",
+    L"Папка защищена: «Вид» → «Защита системы»", L"Сюда записать нельзя",
+    L"Папка напротив защищена: «Вид» → «Защита системы»", L"Откройте папку во второй панели" };
 
 static void DrawBar(HDC dc)
 {
@@ -950,8 +950,8 @@ static void ViewTap(int r, int mx)
     if (bool* on = ViewToggle(r)) {
         *on = !*on;
         if (r == MV_GUARD)
-            Note(s_locked ? L"Защита включена: \\ResidentFlash и \\Windows — только чтение"
-                          : L"Защита выключена: изменения в памяти ГУ — после подтверждения");
+            Note(s_locked ? L"Защита включена"
+                          : L"Защита выключена");
         else if (r == MV_WRAP)
             for (int k = 0; k < 2; k++)
                 Clamp(&s_p[k]);   // (the rows higher or lower: the scroll within the list)

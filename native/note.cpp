@@ -20,7 +20,7 @@
 #include "vtouch.h"
 #include "vclip.h"
 
-static const wchar_t* kVer = L"0.1";
+static const wchar_t* kVer = L"0.2";
 #define NOTE_CLASS L"VestaNote_Wnd"
 
 enum { kW = 800, kH = 480, kTopH = 56, kKbTop = 230, kPadX = 14, kRowH = 30, kBtnW = 132 };
@@ -151,7 +151,7 @@ static void Open(const wchar_t* path)
         s_doc.ro = true;   // (there but not read: never written over)
         Note(L"Файл не читается");
     } else if (s_doc.ro) {
-        Note(L"Файл большой: только просмотр начала");
+        Note(L"Файл большой, показано только начало");
     }
     s_rowsOld = true;
 }

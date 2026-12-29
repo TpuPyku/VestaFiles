@@ -70,7 +70,7 @@ static void KeysApply()
 {
     Panel* p = &s_p[s_act];
     if (!FsNameOk(s_kb.k.text)) {
-        Note(L"Такое имя нельзя: пусто, точка в конце или знаки \\ / : * ? \" < > |");
+        Note(L"Имя не подходит: нельзя точку в конце и знаки \\ / : * ? \" < > |");
         return;
     }
     if (s_keysFor == KEYS_RENAME && !wcscmp(s_kb.k.text, s_keysOld)) {

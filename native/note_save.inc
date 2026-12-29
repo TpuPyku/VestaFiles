@@ -93,7 +93,7 @@ static void NameDone()
 {
     wchar_t out[kFsPath];
     if (!NoteFileName(s_kb.k.text, out)) {
-        Note(L"Такое имя нельзя: пусто, точка в конце или знаки \\ / : * ? \" < > |");
+        Note(L"Имя не подходит: нельзя точку в конце и знаки \\ / : * ? \" < > |");
         return;
     }
     wcscpy(s_name, out);
@@ -102,7 +102,7 @@ static void NameDone()
 
 static void DrawName(HDC dc)
 {
-    VfKeysDraw(dc, &s_kb, L"Имя файла (без расширения - .txt)", &s_t, s_fBold, s_fText, s_fSmall);
+    VfKeysDraw(dc, &s_kb, L"Имя файла", &s_t, s_fBold, s_fText, s_fSmall);
 }
 
 // ---- writing
@@ -182,7 +182,7 @@ static void DrawSaList(HDC dc)
             Text(dc, kW - 220, y + 18, 190, note, s_fSmall, s_t.muted);
     }
     if (!SaRows())
-        TextMid(dc, 0, kSaListTop + 30, kW, s_saDir[0] ? L"Папок нет - можно сохранить сюда" : L"Дисков нет",
+        TextMid(dc, 0, kSaListTop + 30, kW, s_saDir[0] ? L"Папок нет" : L"Дисков нет",
                 s_fSmall, s_t.muted);
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
