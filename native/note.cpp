@@ -49,6 +49,7 @@ static int      s_mode = M_EDIT;
 static VKbd     s_kb;
 static bool     s_keyDown;             // the finger came down on a key
 static wchar_t  s_find[VKEYS_MAX];
+static int      s_hit = -1;            // where it was found (marked while the cursor stays there)
 static bool     s_ask;                 // "Сохранить изменения?" over all
 static wchar_t  s_note[96];
 static VTouch   s_touch;
@@ -137,6 +138,7 @@ static void Redraw()
 
 static void Open(const wchar_t* path)
 {
+    s_hit = -1;
     wcsncpy(s_path, path, MAX_PATH - 1);
     const wchar_t* slash = wcsrchr(s_path, L'\\');
     wcsncpy(s_name, slash ? slash + 1 : s_path, MAX_PATH - 1);
@@ -238,6 +240,13 @@ static void DrawRow(HDC dc, int i, int y)
     SetTextColor(dc, s_t.text);
     SetBkMode(dc, TRANSPARENT);
     ExtTextOut(dc, kPadX, y + 4, 0, NULL, s_doc.t + s, e - s, NULL);
+    int a, b;
+    if (s_mode == M_FIND && s_hit == s_doc.cur && NoteHitIn(s_hit, (int)wcslen(s_find), s, e, &a, &b)) {
+        int x = kPadX + CharW(s_doc.t + s, a - s, NULL);
+        Fill(dc, x, y + 3, x + CharW(s_doc.t + a, b - a, NULL), y + kRowH - 3, s_t.accent);
+        SetTextColor(dc, s_t.ink);
+        ExtTextOut(dc, x, y + 4, 0, NULL, s_doc.t + a, b - a, NULL);
+    }
     int cur = s_doc.cur;
     bool here = cur >= s && (cur < e || (cur == e && (i + 1 == s_nrows || s_rows[i + 1] > cur)));
     if (here && s_kbOn && s_mode == M_EDIT) {
@@ -346,6 +355,7 @@ static void FindNext()
 {
     wcscpy(s_find, s_kb.k.text);
     int at = NoteFind(&s_doc, s_find, s_doc.cur + 1 <= s_doc.n ? s_doc.cur + 1 : 0);
+    s_hit = at;
     if (at < 0) {
         Note(L"Не найдено");
         return;

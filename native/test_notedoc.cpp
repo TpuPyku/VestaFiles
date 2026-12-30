@@ -102,6 +102,12 @@ static void TestFind()
     Check(NoteFind(&d, L"four", 0) == -1, "none: -1");
     Check(NoteFind(&d, L"", 3) == -1, "nothing asked: -1");
     Check(NoteFind(&d, L"three", 13) == 12, "the last word from inside it: round to it");
+    int a, b;
+    Check(NoteHitIn(12, 5, 8, 20, &a, &b) && a == 12 && b == 17, "found, in its row: marked whole");
+    Check(NoteHitIn(12, 5, 8, 14, &a, &b) && a == 12 && b == 14, "found, wrapped: its start in the first row");
+    Check(NoteHitIn(12, 5, 14, 30, &a, &b) && a == 14 && b == 17, "found, wrapped: the rest in the next row");
+    Check(!NoteHitIn(12, 5, 0, 12, &a, &b) && !NoteHitIn(12, 5, 17, 30, &a, &b), "found: not in the rows beside");
+    Check(!NoteHitIn(-1, 5, 0, 30, &a, &b), "nothing found: no mark");
     NoteFree(&d);
     NoteLoad(&d, "\xD0\x9F\xD1\x80\xD0\xB8 \xD0\xBF\xD1\x80\xD0\xB8", 13);   // "При при"
     Check(NoteFind(&d, L"ПРИ", 1) == 4, "Cyrillic, case aside");

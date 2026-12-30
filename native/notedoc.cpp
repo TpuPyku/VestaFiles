@@ -219,6 +219,13 @@ static bool SameAt(const NoteDoc* d, int at, const wchar_t* what, int k)
     return true;
 }
 
+bool NoteHitIn(int hit, int len, int s, int e, int* a, int* b)
+{
+    *a = hit > s ? hit : s;
+    *b = hit + len < e ? hit + len : e;
+    return hit >= 0 && *a < *b;
+}
+
 int NoteFind(const NoteDoc* d, const wchar_t* what, int from)
 {
     int k = (int)wcslen(what), last = d->n - k;

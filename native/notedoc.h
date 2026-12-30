@@ -26,6 +26,9 @@ bool NoteType(NoteDoc* d, const wchar_t* s, int n);       // at the cursor, the 
 void NoteBack(NoteDoc* d);                                // the character before the cursor
 int  NoteFind(const NoteDoc* d, const wchar_t* what, int from);   // case aside, on from, round; -1: none
 
+// The part of a found piece (len characters from hit; hit -1: none) in a row s..e: *a..*b; false: none of it there
+bool NoteHitIn(int hit, int len, int s, int e, int* a, int* b);
+
 // The clipboard's (the long press): s pasted at the cursor - CRLF and a lone CR a line end, tabs kept, other controls
 // out, up to ND_MAX; the characters put (0: none, read only or full). The line holding at (0..n), without its '\n'. The
 // text from..to (0..n) with CRLF line ends into out (0-ended; NULL: only counted); its length.
