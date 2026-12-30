@@ -46,7 +46,7 @@ static const bool s_asp = true;
 static bool s_asp;
 #endif
 
-static const wchar_t* kVer = L"0.2";
+static const wchar_t* kVer = L"0.3";
 #define APP_CLASS L"VestaFiles_Wnd"
 #define WM_FILES_SHOW (WM_APP + 1)
 

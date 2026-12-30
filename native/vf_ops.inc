@@ -273,6 +273,17 @@ static void StartDelete()
     OpStart(FSO_DELETE, L"");
 }
 
+static const wchar_t* PickedText(const Panel* p)   // the one ticked - its name, more - how many
+{
+    static wchar_t s[kFsPath];
+    _snwprintf(s, kFsPath, L"%d шт.", p->pick.n);
+    for (int i = 0; i < p->l.n && p->pick.n == 1; i++)
+        if (p->l.e[i].sel)
+            _snwprintf(s, kFsPath, L"\n%s", FsName(&p->l, i));
+    s[kFsPath - 1] = 0;
+    return s;
+}
+
 static void AskOp(int kind)   // copy / move / delete: the protected places' red question, the deletion's own
 {
     const Panel* p = &s_p[s_act];
@@ -281,7 +292,7 @@ static void AskOp(int kind)   // copy / move / delete: the protected places' red
     wchar_t t[kFsPath + 96];
     s_opKind = kind;
     if (kind == FSO_DELETE)
-        _snwprintf(t, kFsPath + 96, L"Удалить безвозвратно: %d шт.\n%s", p->pick.n, red ? L"Без нужных файлов ГУ может не запуститься." : L"Корзины нет.");
+        _snwprintf(t, kFsPath + 96, L"Удалить безвозвратно: %s\n%s", PickedText(p), red ? L"Без нужных файлов ГУ может не запуститься." : L"Корзины нет.");
     else
         _snwprintf(t, kFsPath + 96, L"%s: %d шт. в\n%s%s", kind == FSO_COPY ? L"Копировать" : L"Перенести",
                    p->pick.n, s_p[!s_act].dir, red ? L"\nЭто системная память ГУ." : L"");

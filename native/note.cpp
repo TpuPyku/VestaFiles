@@ -20,7 +20,7 @@
 #include "vtouch.h"
 #include "vclip.h"
 
-static const wchar_t* kVer = L"0.2";
+static const wchar_t* kVer = L"0.3";
 #define NOTE_CLASS L"VestaNote_Wnd"
 
 enum { kW = 800, kH = 480, kTopH = 56, kKbTop = 230, kPadX = 14, kRowH = 30, kBtnW = 132 };
